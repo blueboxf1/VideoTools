@@ -71,6 +71,7 @@ public sealed class QueueItem : INotifyPropertyChanged
     public CutSegment? TrimSegment { get; init; }
     public IReadOnlyList<CutSegment>? CutSegments { get; init; }
     public bool MergeSegments { get; init; }
+    public VideoCutOptions? CutOptions { get; init; }
     public IReadOnlyList<MergeClipSource>? MergeClips { get; init; }
     public MergeOptions? MergeOptions { get; init; }
     public SplitOptions? SplitOptions { get; init; }
@@ -167,7 +168,12 @@ public sealed class QueueItem : INotifyPropertyChanged
     public string JobTypeText => JobType switch
     {
         QueueJobType.Convert => "Format Dönüştürme",
-        QueueJobType.LosslessCut => "Kayıpsız Kesim",
+        QueueJobType.LosslessCut => CutOptions?.Mode switch
+        {
+            CutAccuracyMode.SmartCut => "Akıllı Hızlı Kesim",
+            CutAccuracyMode.KeyframeCopy => "Kayıpsız Kesim",
+            _ => "Tam Kare Kesim"
+        },
         QueueJobType.Merge => "Video Birleştirme",
         QueueJobType.Split => "Otomatik Bölme",
         _ => "İşlem"
@@ -178,7 +184,14 @@ public sealed class QueueItem : INotifyPropertyChanged
         QueueJobType.Convert => Preset is not null
             ? $"{Preset.Name} ({Preset.ContainerDisplayName})"
             : "Özel Dönüştürme",
-        QueueJobType.LosslessCut => "Stream Copy (Kayıpsız)",
+        QueueJobType.LosslessCut => CutOptions?.Mode switch
+        {
+            CutAccuracyMode.SmartCut => "Akıllı Hızlı (İlk GOP Yeniden Kodla)",
+            CutAccuracyMode.KeyframeCopy => "Stream Copy (Keyframe Hizalı)",
+            _ => CutOptions?.Hardware is { IsHardwareAccelerated: true } hw
+                ? $"Tam Kare ({hw.ShortBadge})"
+                : "Tam Kare (CPU)"
+        },
         QueueJobType.Merge => MergeOptions is not null && ModeBadgeKind != "Lossless"
             ? $"Ölçekle • {MergeOptions.ReencodePreset.Name}"
             : "Stream Copy Concat",
@@ -254,7 +267,14 @@ public sealed class QueueItem : INotifyPropertyChanged
                     : MergeSegments
                         ? $"{count} segment (Tek dosya)"
                         : $"{count} segment (Ayrı dosyalar)";
-                return $"Kayıpsız Stream Copy (-c copy) • {segDesc}";
+                string dirLabel = CutOptions?.RemoveSelectedMode == true ? " • Çıkarma Modu" : string.Empty;
+                string modeDesc = CutOptions?.Mode switch
+                {
+                    CutAccuracyMode.SmartCut => "Akıllı Hızlı Kesim",
+                    CutAccuracyMode.KeyframeCopy => "Kayıpsız Stream Copy (-c copy)",
+                    _ => "Tam Kare Hassas Kesim"
+                };
+                return $"{modeDesc}{dirLabel} • {segDesc}";
             }
 
             if (JobType == QueueJobType.Merge)
@@ -1039,18 +1059,37 @@ public sealed class QueueViewModel : INotifyPropertyChanged
         IReadOnlyList<CutSegment> segments,
         bool mergeSegments,
         double totalDurationSeconds,
-        AudioStreamOptions? audioOptions = null)
+        AudioStreamOptions? audioOptions = null,
+        VideoCutOptions? cutOptions = null)
     {
         AudioStreamOptions? clonedAudio = audioOptions is { RemoveAllAudio: true } or { HasExplicitTrackSelection: true }
             ? audioOptions.Clone()
             : null;
+        VideoCutOptions effectiveCutOptions = cutOptions?.Clone() ?? new VideoCutOptions
+        {
+            Mode = CutAccuracyMode.FrameAccurate,
+            AudioOptions = clonedAudio
+        };
+        if (effectiveCutOptions.AudioOptions is null && clonedAudio is not null)
+            effectiveCutOptions.AudioOptions = clonedAudio;
+
         string audioTag = clonedAudio is not null ? $" • {clonedAudio.BuildSummaryTag()}" : string.Empty;
+        string dirTag = effectiveCutOptions.RemoveSelectedMode ? " • Çıkarıldı" : string.Empty;
+
+        (string badgeText, string badgeKind) = effectiveCutOptions.Mode switch
+        {
+            CutAccuracyMode.SmartCut => ("Akıllı Hızlı", "Lossless"),
+            CutAccuracyMode.KeyframeCopy => ("Kayıpsız Kopya", "Lossless"),
+            _ => effectiveCutOptions.Hardware is { IsHardwareAccelerated: true } hw
+                ? ($"Tam Kare ({hw.ShortBadge})", "Gpu")
+                : ("Tam Kare (CPU)", "Cpu")
+        };
 
         string modeDesc = segments.Count == 1
-            ? $"1 segment • Kayıpsız Kopya{audioTag}"
+            ? $"1 segment • {badgeText}{dirTag}{audioTag}"
             : mergeSegments
-                ? $"{segments.Count} segment • Tek dosya (Concat){audioTag}"
-                : $"{segments.Count} segment • Ayrı dosyalar{audioTag}";
+                ? $"{segments.Count} segment • Tek dosya ({badgeText}){dirTag}{audioTag}"
+                : $"{segments.Count} segment • Ayrı dosyalar ({badgeText}){dirTag}{audioTag}";
 
         var item = new QueueItem
         {
@@ -1062,13 +1101,14 @@ public sealed class QueueViewModel : INotifyPropertyChanged
                 ? Path.GetFileName(outputPathOrDir)
                 : Path.GetFileName(outputPathOrDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)) + "\\",
             SummaryText = modeDesc,
-            ModeBadgeText = "Kayıpsız Kopya",
-            ModeBadgeKind = "Lossless",
+            ModeBadgeText = badgeText,
+            ModeBadgeKind = badgeKind,
             DurationSeconds = totalDurationSeconds,
             SourceDurationSeconds = totalDurationSeconds,
             SourceSizeBytes = TryGetFileSize(inputFilePath),
             CutSegments = segments.ToList(),
             MergeSegments = mergeSegments,
+            CutOptions = effectiveCutOptions,
             AudioOptions = clonedAudio
         };
 
@@ -1886,9 +1926,11 @@ public sealed class QueueViewModel : INotifyPropertyChanged
 
         var progress = new Progress<LosslessCutProgress>(p =>
         {
-            double pct = p.TotalSteps > 0 ? 100.0 * p.CurrentStep / p.TotalSteps : 0;
+            double pct = p.Percent ?? (p.TotalSteps > 0 ? 100.0 * p.CurrentStep / p.TotalSteps : 0);
             item.ProgressPercent = Math.Min(99, pct);
-            item.TelemetryText = $"{pct:0}%  •  Stream Copy  •  Adım {p.CurrentStep}/{p.TotalSteps}";
+            item.TelemetryText = !string.IsNullOrWhiteSpace(p.Telemetry)
+                ? p.Telemetry
+                : $"{pct:0}%  •  {item.ModeBadgeText}  •  Adım {p.CurrentStep}/{p.TotalSteps}";
             item.EncodeDuration = _activeEncodeWatch.Elapsed;
             item.PausedDuration = _activePauseWatch.Elapsed;
             double overall = CalculateOverallProgress();
@@ -1899,17 +1941,17 @@ public sealed class QueueViewModel : INotifyPropertyChanged
         if (item.CutSegments.Count == 1)
         {
             result = await LosslessCutService.CutSingleSegmentAsync(
-                item.InputFilePath, item.OutputPath, item.CutSegments[0], progress, ct, item.AudioOptions);
+                item.InputFilePath, item.OutputPath, item.CutSegments[0], progress, ct, item.AudioOptions, item.CutOptions);
         }
         else if (item.MergeSegments)
         {
             result = await LosslessCutService.CutAndMergeSegmentsAsync(
-                item.InputFilePath, item.OutputPath, item.CutSegments, progress, ct, item.AudioOptions);
+                item.InputFilePath, item.OutputPath, item.CutSegments, progress, ct, item.AudioOptions, item.CutOptions);
         }
         else
         {
             result = await LosslessCutService.CutMultipleSegmentsSeparateAsync(
-                item.InputFilePath, item.OutputPath, item.CutSegments, progress, ct, item.AudioOptions);
+                item.InputFilePath, item.OutputPath, item.CutSegments, progress, ct, item.AudioOptions, item.CutOptions);
         }
 
         if (!result.Success)

@@ -80,6 +80,14 @@ public partial class MainWindow : FluentWindow
 
     private string _activeModule = "CutSplit";
     private bool _isAutoSplitSubMode;
+    private CutAccuracyMode _cutAccuracyMode = CutAccuracyMode.FrameAccurate;
+    private bool _isRemoveSegmentMode;
+    private bool _hasInitializedDefaultSegmentForCurrentFile;
+    private bool _isUpdatingTimecodeInputs;
+    private bool _isPreviewingSegment;
+    private double _previewSegmentEndSeconds;
+    private string? _lastExportedOutputPath;
+    private bool _lastExportedIsFolder;
     private bool _isDraggingSeekSlider;
     private bool _isUpdatingSeekSlider;
     private bool _isUpdatingSegmentList;
@@ -216,6 +224,7 @@ public partial class MainWindow : FluentWindow
         RefreshVideoEncoderList();
         RefreshConvertPreviewUi();
         RefreshMergeUi();
+        RefreshCutModeInfoUi();
         UpdateSmartModeBadge();
     }
 
@@ -280,7 +289,8 @@ public partial class MainWindow : FluentWindow
                 RightPanelModuleTitle.Text = "Kes & Böl Ayarları";
                 RightPanelModuleSubtitle.Text = _isAutoSplitSubMode
                     ? "Videoyu süreye, hedef dosya boyutuna (MB) veya eşit parçalara kayıpsız olarak otomatik bölün."
-                    : "Yeniden kodlama olmadan kayıpsız kesim (Stream Copy), ses kanalı seçimi ve çoklu segment dışa aktarma.";
+                    : "Tam Kare hassas kesim, Akıllı Hızlı (Bandicut modu) veya keyframe hizalı Kayıpsız Kopya.";
+                RefreshCutModeInfoUi();
                 RefreshSplitEstimateUi();
                 break;
 
@@ -355,6 +365,58 @@ public partial class MainWindow : FluentWindow
             return;
         }
 
+        if (_activeModule == "CutSplit")
+        {
+            if (_isAutoSplitSubMode)
+            {
+                SmartModeBadge.Background = (Brush)FindResource("StudioLosslessBgBrush");
+                SmartModeBadge.BorderBrush = (Brush)FindResource("StudioLosslessBrush");
+                SmartModeDot.Fill = (Brush)FindResource("StudioLosslessBrush");
+                SmartModeText.Foreground = (Brush)FindResource("StudioLosslessBrush");
+                SmartModeText.Text = "Kayıpsız Bölme";
+                return;
+            }
+
+            switch (_cutAccuracyMode)
+            {
+                case CutAccuracyMode.SmartCut:
+                    SmartModeBadge.Background = (Brush)FindResource("StudioLosslessBgBrush");
+                    SmartModeBadge.BorderBrush = (Brush)FindResource("StudioLosslessBrush");
+                    SmartModeDot.Fill = (Brush)FindResource("StudioLosslessBrush");
+                    SmartModeText.Foreground = (Brush)FindResource("StudioLosslessBrush");
+                    SmartModeText.Text = "Akıllı Hızlı";
+                    return;
+
+                case CutAccuracyMode.KeyframeCopy:
+                    SmartModeBadge.Background = (Brush)FindResource("StudioLosslessBgBrush");
+                    SmartModeBadge.BorderBrush = (Brush)FindResource("StudioLosslessBrush");
+                    SmartModeDot.Fill = (Brush)FindResource("StudioLosslessBrush");
+                    SmartModeText.Foreground = (Brush)FindResource("StudioLosslessBrush");
+                    SmartModeText.Text = "Kayıpsız Kopya";
+                    return;
+
+                default:
+                    HardwareAcceleratorInfo? cutHw = _hardwareResult?.Recommended;
+                    if (cutHw is { IsHardwareAccelerated: true })
+                    {
+                        SmartModeBadge.Background = (Brush)FindResource("StudioGpuBgBrush");
+                        SmartModeBadge.BorderBrush = (Brush)FindResource("StudioGpuBrush");
+                        SmartModeDot.Fill = (Brush)FindResource("StudioGpuBrush");
+                        SmartModeText.Foreground = (Brush)FindResource("StudioGpuBrush");
+                        SmartModeText.Text = $"Tam Kare ({cutHw.ShortBadge})";
+                    }
+                    else
+                    {
+                        SmartModeBadge.Background = (Brush)FindResource("StudioAccentBgBrush");
+                        SmartModeBadge.BorderBrush = (Brush)FindResource("StudioAccentBrush");
+                        SmartModeDot.Fill = (Brush)FindResource("StudioAccentBrush");
+                        SmartModeText.Foreground = (Brush)FindResource("StudioAccentBrush");
+                        SmartModeText.Text = "Tam Kare (CPU)";
+                    }
+                    return;
+            }
+        }
+
         bool isReencodeMode = _activeModule == "Convert";
 
         if (!isReencodeMode)
@@ -363,9 +425,7 @@ public partial class MainWindow : FluentWindow
             SmartModeBadge.BorderBrush = (Brush)FindResource("StudioLosslessBrush");
             SmartModeDot.Fill = (Brush)FindResource("StudioLosslessBrush");
             SmartModeText.Foreground = (Brush)FindResource("StudioLosslessBrush");
-            SmartModeText.Text = _activeModule == "CutSplit" && _isAutoSplitSubMode
-                ? "Kayıpsız Bölme"
-                : "Kayıpsız Kopya";
+            SmartModeText.Text = "Kayıpsız Kopya";
             return;
         }
 
@@ -580,6 +640,8 @@ public partial class MainWindow : FluentWindow
         _mediaProbeCts = new CancellationTokenSource();
 
         _currentMediaInfo = null;
+        _hasInitializedDefaultSegmentForCurrentFile = false;
+        CancelSegmentPreview(pausePlayback: false);
         ResetVisualAndAudioState();
         Timeline.Reset();
         RefreshSegmentUi();
@@ -629,7 +691,19 @@ public partial class MainWindow : FluentWindow
 
             if (info.DurationSeconds > 0)
             {
-                Timeline.Duration = info.DurationSeconds;
+                double prevDur = Timeline.Duration;
+                if (!_hasInitializedDefaultSegmentForCurrentFile)
+                {
+                    Timeline.InitializeFullVideoSegment(info.DurationSeconds);
+                    _hasInitializedDefaultSegmentForCurrentFile = true;
+                    if (_isRemoveSegmentMode)
+                        Timeline.ShrinkFullSegmentForRemoveMode(_mpvHost.Position);
+                }
+                else
+                {
+                    Timeline.UpdateFullSegmentEndIfUntouched(prevDur, info.DurationSeconds);
+                }
+
                 TotalDurationText.Text = FormatTimecode(info.DurationSeconds);
                 if (!_isDraggingSeekSlider)
                 {
@@ -644,8 +718,9 @@ public partial class MainWindow : FluentWindow
             RefreshConvertPreviewUi();
             RefreshVisualToolsUi();
             RefreshSplitEstimateUi();
+            RefreshCutModeInfoUi();
 
-            Task<IReadOnlyList<double>> keyframesTask = FFprobeService.ProbeKeyframesAsync(filePath, ct);
+            Task<IReadOnlyList<double>> keyframesTask = FFprobeService.ProbeKeyframesAsync(filePath, ct, info.FormatStartTime);
             Task<float[]> waveformTask = info.AudioStreams.Count > 0
                 ? FFprobeService.ExtractWaveformPeaksAsync(filePath, 700, ct)
                 : Task.FromResult(Array.Empty<float>());
@@ -656,6 +731,7 @@ public partial class MainWindow : FluentWindow
                 _currentMediaInfo = _currentMediaInfo with { Keyframes = keyframes };
                 Timeline.SetKeyframes(keyframes);
                 MediaInfoKeyframesText.Text = $"{keyframes.Count} nokta";
+                RefreshCutModeInfoUi();
             }
 
             float[] peaks = await waveformTask;
@@ -682,13 +758,21 @@ public partial class MainWindow : FluentWindow
 
     private void SetPlaybackControlsEnabled(bool enabled)
     {
+        PrevKeyframeButton.IsEnabled = enabled;
         PlayPauseButton.IsEnabled = enabled;
         StepBackButton.IsEnabled = enabled;
         StepForwardButton.IsEnabled = enabled;
+        NextKeyframeButton.IsEnabled = enabled;
         StopButton.IsEnabled = enabled;
         SeekSlider.IsEnabled = enabled;
+        PlaybackSpeedComboBox.IsEnabled = enabled;
         MarkInButton.IsEnabled = enabled;
         MarkOutButton.IsEnabled = enabled;
+        SegmentStartTextBox.IsEnabled = enabled && Timeline.SelectedSegment is not null;
+        SegmentEndTextBox.IsEnabled = enabled && Timeline.SelectedSegment is not null;
+        PreviewSegmentButton.IsEnabled = enabled && Timeline.SelectedSegment is not null;
+        SplitSegmentButton.IsEnabled = enabled;
+        ResetSelectionButton.IsEnabled = enabled;
         QuickCropButton.IsEnabled = enabled;
         OpenCropOverlayButton.IsEnabled = enabled;
         AutoCropButton.IsEnabled = enabled && !_isDetectingAutoCrop;
@@ -714,6 +798,8 @@ public partial class MainWindow : FluentWindow
         Dispatcher.Invoke(() =>
         {
             PlayPauseIcon.Symbol = isPaused ? SymbolRegular.Play24 : SymbolRegular.Pause24;
+            if (isPaused && _isPreviewingSegment)
+                CancelSegmentPreview(pausePlayback: false);
         });
     }
 
@@ -729,9 +815,16 @@ public partial class MainWindow : FluentWindow
         if (duration > 0)
         {
             TotalDurationText.Text = FormatTimecode(duration);
-            if (Timeline.Duration <= 0 || Math.Abs(Timeline.Duration - duration) > 0.5)
+            if (!_hasInitializedDefaultSegmentForCurrentFile)
             {
-                Timeline.Duration = duration;
+                Timeline.InitializeFullVideoSegment(duration);
+                _hasInitializedDefaultSegmentForCurrentFile = true;
+                if (_isRemoveSegmentMode)
+                    Timeline.ShrinkFullSegmentForRemoveMode(e.PositionSeconds);
+            }
+            else if (Timeline.Duration <= 0 || Math.Abs(Timeline.Duration - duration) > 0.5)
+            {
+                Timeline.UpdateFullSegmentEndIfUntouched(Timeline.Duration, duration);
             }
 
             if (!_isDraggingSeekSlider)
@@ -748,6 +841,15 @@ public partial class MainWindow : FluentWindow
             CurrentTimeText.Text = FormatTimecode(e.PositionSeconds);
             Timeline.CurrentPosition = e.PositionSeconds;
         }
+
+        if (_isPreviewingSegment && e.PositionSeconds >= _previewSegmentEndSeconds - 0.02)
+        {
+            double endPos = _previewSegmentEndSeconds;
+            CancelSegmentPreview(pausePlayback: true);
+            _mpvHost.SeekAbsolute(endPos);
+            CurrentTimeText.Text = FormatTimecode(endPos);
+            Timeline.CurrentPosition = endPos;
+        }
     }
 
     private void Viewport_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -758,15 +860,63 @@ public partial class MainWindow : FluentWindow
 
     private void PlayPause_Click(object sender, RoutedEventArgs e) => _mpvHost.TogglePlayPause();
 
-    private void StepBack_Click(object sender, RoutedEventArgs e) => _mpvHost.StepBackward();
+    private void StepBack_Click(object sender, RoutedEventArgs e)
+    {
+        CancelSegmentPreview(pausePlayback: false);
+        _mpvHost.StepBackward();
+    }
 
-    private void StepForward_Click(object sender, RoutedEventArgs e) => _mpvHost.StepForward();
+    private void StepForward_Click(object sender, RoutedEventArgs e)
+    {
+        CancelSegmentPreview(pausePlayback: false);
+        _mpvHost.StepForward();
+    }
+
+    private void PrevKeyframe_Click(object sender, RoutedEventArgs e) => JumpToPreviousKeyframe();
+
+    private void NextKeyframe_Click(object sender, RoutedEventArgs e) => JumpToNextKeyframe();
+
+    private void JumpToPreviousKeyframe()
+    {
+        if (!_mpvHost.IsMediaLoaded) return;
+        double? prevKf = Timeline.FindPreviousKeyframe(_mpvHost.Position);
+        if (!prevKf.HasValue) return;
+
+        CancelSegmentPreview(pausePlayback: false);
+        _mpvHost.SeekAbsolute(prevKf.Value);
+        Timeline.CurrentPosition = prevKf.Value;
+        CurrentTimeText.Text = FormatTimecode(prevKf.Value);
+    }
+
+    private void JumpToNextKeyframe()
+    {
+        if (!_mpvHost.IsMediaLoaded) return;
+        double? nextKf = Timeline.FindNextKeyframe(_mpvHost.Position);
+        if (!nextKf.HasValue) return;
+
+        CancelSegmentPreview(pausePlayback: false);
+        _mpvHost.SeekAbsolute(nextKf.Value);
+        Timeline.CurrentPosition = nextKf.Value;
+        CurrentTimeText.Text = FormatTimecode(nextKf.Value);
+    }
+
+    private void PlaybackSpeedComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!IsLoaded || PlaybackSpeedComboBox.SelectedItem is not ComboBoxItem { Tag: string tag })
+            return;
+
+        if (double.TryParse(tag, NumberStyles.Float, CultureInfo.InvariantCulture, out double speed))
+        {
+            _mpvHost.SetSpeed(speed);
+        }
+    }
 
     private void Stop_Click(object sender, RoutedEventArgs e)
     {
         if (!_mpvHost.IsMediaLoaded)
             return;
 
+        CancelSegmentPreview(pausePlayback: false);
         _mpvHost.StopPlayback();
         CurrentTimeText.Text = "00:00:00.000";
 
@@ -779,6 +929,7 @@ public partial class MainWindow : FluentWindow
 
     private void SeekSlider_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
+        CancelSegmentPreview(pausePlayback: false);
         _isDraggingSeekSlider = true;
     }
 
@@ -809,6 +960,7 @@ public partial class MainWindow : FluentWindow
     {
         if (!_mpvHost.IsMediaLoaded) return;
 
+        CancelSegmentPreview(pausePlayback: false);
         _mpvHost.SeekAbsolute(seconds);
         CurrentTimeText.Text = FormatTimecode(seconds);
 
@@ -847,9 +999,244 @@ public partial class MainWindow : FluentWindow
         Timeline.AddSegmentAtPlayhead();
     }
 
+    private void SplitSegment_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_mpvHost.IsMediaLoaded) return;
+        Timeline.SplitAtPlayhead();
+    }
+
+    private void ResetSelection_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_mpvHost.IsMediaLoaded) return;
+        CancelSegmentPreview(pausePlayback: false);
+        Timeline.ResetToFullVideo();
+        if (_isRemoveSegmentMode)
+            Timeline.ShrinkFullSegmentForRemoveMode(_mpvHost.Position);
+    }
+
+    private void PreviewSegment_Click(object sender, RoutedEventArgs e) => ToggleSegmentPreview();
+
+    private void ToggleSegmentPreview()
+    {
+        if (!_mpvHost.IsMediaLoaded)
+            return;
+
+        if (_isPreviewingSegment)
+        {
+            CancelSegmentPreview(pausePlayback: true);
+            return;
+        }
+
+        TimelineSegment? seg = Timeline.SelectedSegment;
+        if (seg is null || seg.DurationSeconds < 0.05)
+            return;
+
+        StartSegmentPreview(seg);
+    }
+
+    private void StartSegmentPreview(TimelineSegment seg)
+    {
+        _isPreviewingSegment = true;
+        _previewSegmentEndSeconds = seg.EndSeconds;
+        PreviewSegmentIcon.Symbol = SymbolRegular.Pause24;
+        PreviewSegmentButtonText.Text = "Durdur";
+
+        _mpvHost.SeekAbsolute(seg.StartSeconds);
+        Timeline.CurrentPosition = seg.StartSeconds;
+        CurrentTimeText.Text = FormatTimecode(seg.StartSeconds);
+        _mpvHost.Play();
+    }
+
+    private void CancelSegmentPreview(bool pausePlayback)
+    {
+        if (!_isPreviewingSegment && !pausePlayback)
+            return;
+
+        _isPreviewingSegment = false;
+        PreviewSegmentIcon.Symbol = SymbolRegular.Play24;
+        PreviewSegmentButtonText.Text = "Önizle";
+
+        if (pausePlayback && _mpvHost.IsMediaLoaded)
+            _mpvHost.Pause();
+    }
+
     private void DeleteSegment_Click(object sender, RoutedEventArgs e)
     {
         Timeline.RemoveSelectedSegment();
+    }
+
+    private void PlaySegmentItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_mpvHost.IsMediaLoaded || sender is not FrameworkElement { Tag: TimelineSegment seg })
+            return;
+
+        Timeline.SelectSegment(seg);
+        StartSegmentPreview(seg);
+    }
+
+    private void SplitSegmentItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_mpvHost.IsMediaLoaded || sender is not FrameworkElement { Tag: TimelineSegment seg })
+            return;
+
+        double playhead = _mpvHost.Position;
+        double splitPoint = (playhead > seg.StartSeconds + 0.1 && playhead < seg.EndSeconds - 0.1)
+            ? playhead
+            : (seg.StartSeconds + seg.EndSeconds) * 0.5;
+
+        Timeline.SplitSegment(seg, splitPoint);
+    }
+
+    private void RemoveSegmentItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: TimelineSegment seg })
+            return;
+
+        Timeline.RemoveSegment(seg);
+    }
+
+    private void SegmentTimeBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            CommitSegmentTimeInputs(sender as System.Windows.Controls.TextBox);
+            Keyboard.ClearFocus();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape)
+        {
+            RefreshSegmentUi();
+            Keyboard.ClearFocus();
+            e.Handled = true;
+        }
+    }
+
+    private void SegmentTimeBox_LostFocus(object sender, RoutedEventArgs e)
+    {
+        CommitSegmentTimeInputs(sender as System.Windows.Controls.TextBox);
+    }
+
+    private void CommitSegmentTimeInputs(System.Windows.Controls.TextBox? sourceBox)
+    {
+        if (_isUpdatingTimecodeInputs || !_mpvHost.IsMediaLoaded || Timeline.SelectedSegment is null)
+            return;
+
+        TimelineSegment seg = Timeline.SelectedSegment;
+        bool parsedStart = TryParseTimecode(SegmentStartTextBox.Text, out double newStart);
+        bool parsedEnd = TryParseTimecode(SegmentEndTextBox.Text, out double newEnd);
+
+        if (!parsedStart || !parsedEnd)
+        {
+            RefreshSegmentUi();
+            return;
+        }
+
+        double maxDur = Timeline.Duration > 0 ? Timeline.Duration : (_currentMediaInfo?.DurationSeconds ?? 0);
+        if (maxDur > 0)
+        {
+            newStart = Math.Clamp(newStart, 0, maxDur);
+            newEnd = Math.Clamp(newEnd, 0, maxDur);
+        }
+
+        if (newEnd <= newStart + 0.05)
+        {
+            if (ReferenceEquals(sourceBox, SegmentStartTextBox))
+                newEnd = Math.Min(maxDur > 0 ? maxDur : newStart + 1.0, newStart + 0.5);
+            else
+                newStart = Math.Max(0, newEnd - 0.5);
+        }
+
+        Timeline.UpdateSegmentRange(seg, newStart, newEnd);
+
+        double seekTarget = ReferenceEquals(sourceBox, SegmentEndTextBox) ? seg.EndSeconds : seg.StartSeconds;
+        _mpvHost.SeekAbsolute(seekTarget);
+        Timeline.CurrentPosition = seekTarget;
+        CurrentTimeText.Text = FormatTimecode(seekTarget);
+    }
+
+    public static bool TryParseTimecode(string? text, out double seconds)
+    {
+        seconds = 0;
+        if (string.IsNullOrWhiteSpace(text))
+            return false;
+
+        string cleaned = text.Trim().Replace(',', '.');
+        if (cleaned.StartsWith('-'))
+            return false;
+
+        string[] parts = cleaned.Split(':');
+        if (parts.Length == 1)
+        {
+            if (double.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out double s) &&
+                !double.IsNaN(s) && !double.IsInfinity(s) && s >= 0)
+            {
+                seconds = s;
+                return true;
+            }
+            return false;
+        }
+
+        if (parts.Length == 2)
+        {
+            if (int.TryParse(parts[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out int min) && min >= 0 &&
+                double.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out double sec) && sec >= 0 && sec < 60)
+            {
+                seconds = min * 60.0 + sec;
+                return true;
+            }
+            return false;
+        }
+
+        if (parts.Length == 3)
+        {
+            if (int.TryParse(parts[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out int hr) && hr >= 0 &&
+                int.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int min) && min >= 0 && min < 60 &&
+                double.TryParse(parts[2], NumberStyles.Float, CultureInfo.InvariantCulture, out double sec) && sec >= 0 && sec < 60)
+            {
+                seconds = hr * 3600.0 + min * 60.0 + sec;
+                return true;
+            }
+            return false;
+        }
+
+        return false;
+    }
+
+    private void CutAccuracyMode_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!IsLoaded) return;
+
+        if (CutModeSmartRadio.IsChecked == true)
+            _cutAccuracyMode = CutAccuracyMode.SmartCut;
+        else if (CutModeKeyframeRadio.IsChecked == true)
+            _cutAccuracyMode = CutAccuracyMode.KeyframeCopy;
+        else
+            _cutAccuracyMode = CutAccuracyMode.FrameAccurate;
+
+        SnapKeyframeCheckBox.IsChecked = _cutAccuracyMode == CutAccuracyMode.KeyframeCopy;
+        Timeline.SnapToKeyframes = SnapKeyframeCheckBox.IsChecked == true;
+
+        RefreshCutModeInfoUi();
+        UpdateSmartModeBadge();
+    }
+
+    private void CutDirection_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!IsLoaded) return;
+
+        _isRemoveSegmentMode = CutRemoveSegmentsRadio.IsChecked == true;
+        Timeline.IsRemoveMode = _isRemoveSegmentMode;
+
+        if (_isRemoveSegmentMode && _mpvHost.IsMediaLoaded)
+        {
+            Timeline.ShrinkFullSegmentForRemoveMode(_mpvHost.Position);
+        }
+
+        TimelineHintText.Text = _isRemoveSegmentMode
+            ? "Kırmızı taranmış alanlar videodan ÇIKARILIR • Kalan bölümler birleştirilir • Tutamaçları sürükleyin"
+            : "Parlak alanlar korunur • Tutamaçları sürükleyin veya S / E tuşlarını kullanın • Tekerlek ile yakınlaştırın";
+
+        RefreshSegmentUi();
     }
 
     private void SnapKeyframe_Changed(object sender, RoutedEventArgs e)
@@ -873,6 +1260,7 @@ public partial class MainWindow : FluentWindow
             Timeline.SelectSegment(item.Segment);
             if (_mpvHost.IsMediaLoaded)
             {
+                CancelSegmentPreview(pausePlayback: false);
                 _mpvHost.SeekAbsolute(item.Segment.StartSeconds);
                 Timeline.CurrentPosition = item.Segment.StartSeconds;
                 CurrentTimeText.Text = FormatTimecode(item.Segment.StartSeconds);
@@ -883,21 +1271,65 @@ public partial class MainWindow : FluentWindow
     private void RefreshSegmentUi()
     {
         TimelineSegment? selected = Timeline.SelectedSegment;
+        bool hasMedia = _mpvHost.IsMediaLoaded;
+
+        _isUpdatingTimecodeInputs = true;
         if (selected is not null)
         {
-            SelectionRangeText.Text = $"IN: {FormatTimecode(selected.StartSeconds)}  |  OUT: {FormatTimecode(selected.EndSeconds)}";
+            if (!SegmentStartTextBox.IsKeyboardFocused)
+                SegmentStartTextBox.Text = FormatTimecode(selected.StartSeconds);
+            if (!SegmentEndTextBox.IsKeyboardFocused)
+                SegmentEndTextBox.Text = FormatTimecode(selected.EndSeconds);
+            SelectionDurationText.Text = FormatCompactTime(selected.DurationSeconds);
         }
         else
         {
-            SelectionRangeText.Text = "IN: --:--:--.---  |  OUT: --:--:--.---";
+            SegmentStartTextBox.Text = "00:00:00.000";
+            SegmentEndTextBox.Text = "00:00:00.000";
+            SelectionDurationText.Text = "00:00.0";
         }
+        _isUpdatingTimecodeInputs = false;
 
-        DeleteSegmentButton.IsEnabled = _mpvHost.IsMediaLoaded && selected is not null;
-        ConvertSelectedSegmentCheckBox.IsEnabled = _mpvHost.IsMediaLoaded && selected is not null;
+        SegmentStartTextBox.IsEnabled = hasMedia && selected is not null;
+        SegmentEndTextBox.IsEnabled = hasMedia && selected is not null;
+        PreviewSegmentButton.IsEnabled = hasMedia && selected is not null;
+        SplitSegmentButton.IsEnabled = hasMedia;
+        ResetSelectionButton.IsEnabled = hasMedia;
+        DeleteSegmentButton.IsEnabled = hasMedia && selected is not null;
+        ConvertSelectedSegmentCheckBox.IsEnabled = hasMedia && selected is not null;
         if (selected is null)
             ConvertSelectedSegmentCheckBox.IsChecked = false;
-        SegmentCountText.Text = $"{Timeline.Segments.Count} segment";
+
+        SegmentCountText.Text = _isRemoveSegmentMode
+            ? $"{Timeline.Segments.Count} çıkarılacak"
+            : $"{Timeline.Segments.Count} segment";
+
+        double totalDur = Timeline.Duration > 0 ? Timeline.Duration : (_currentMediaInfo?.DurationSeconds ?? 0);
+        List<CutSegment> raw = Timeline.Segments
+            .Where(s => s.DurationSeconds > 0.05)
+            .Select(s => new CutSegment(s.StartSeconds, s.EndSeconds))
+            .ToList();
+        List<CutSegment> effective = LosslessCutService.ResolveEffectiveSegments(raw, totalDur, _isRemoveSegmentMode);
+        double outDur = effective.Sum(s => s.DurationSeconds);
+
+        if (totalDur <= 0)
+        {
+            EffectiveCutSummaryText.Text = "Çıktı: video yüklendiğinde hesaplanır";
+        }
+        else if (effective.Count == 0)
+        {
+            EffectiveCutSummaryText.Text = _isRemoveSegmentMode
+                ? "Uyarı: Tüm video çıkarılıyor (çıktı boş!)"
+                : "Uyarı: Geçerli kesim segmenti seçilmedi";
+        }
+        else
+        {
+            string prefix = _isRemoveSegmentMode ? "Kalan çıktı" : "Çıktı";
+            EffectiveCutSummaryText.Text = $"{prefix}: {effective.Count} parça • Toplam {FormatCompactTime(outDur)} ({FormatTimecode(outDur)})";
+        }
+
         RefreshConvertPreviewUi();
+        RefreshCutModeInfoUi();
 
         _isUpdatingSegmentList = true;
         var items = new List<SegmentListItem>(Timeline.Segments.Count);
@@ -906,9 +1338,10 @@ public partial class MainWindow : FluentWindow
         for (int i = 0; i < Timeline.Segments.Count; i++)
         {
             TimelineSegment seg = Timeline.Segments[i];
+            string label = _isRemoveSegmentMode ? $"✕{i + 1}" : $"#{i + 1}";
             var listItem = new SegmentListItem(
                 seg,
-                $"#{i + 1}",
+                label,
                 $"{FormatCompactTime(seg.StartSeconds)} → {FormatCompactTime(seg.EndSeconds)}",
                 $"{seg.DurationSeconds:0.0}s");
             items.Add(listItem);
@@ -920,6 +1353,125 @@ public partial class MainWindow : FluentWindow
         SegmentsListBox.ItemsSource = items;
         SegmentsListBox.SelectedItem = selectedItem;
         _isUpdatingSegmentList = false;
+    }
+
+    private void RefreshCutModeInfoUi()
+    {
+        if (CutModeInfoBorder is null || CutModeInfoText is null)
+            return;
+
+        switch (_cutAccuracyMode)
+        {
+            case CutAccuracyMode.SmartCut:
+                CutModeInfoBorder.Background = (Brush)FindResource("StudioLosslessBgBrush");
+                CutModeInfoBorder.BorderBrush = (Brush)FindResource("StudioLosslessBrush");
+                CutModeInfoText.Foreground = (Brush)FindResource("StudioTextPrimaryBrush");
+                CutModeInfoText.Text = "Bandicut Yüksek Hızlı gibi: yalnızca ilk GOP yeniden kodlanır, kalan kısım kayıpsız kopyalanır (uyumsuzsa Tam Kare'ye geçer).";
+                break;
+
+            case CutAccuracyMode.KeyframeCopy:
+            {
+                double totalDur = Timeline.Duration > 0 ? Timeline.Duration : (_currentMediaInfo?.DurationSeconds ?? 0);
+                List<CutSegment> raw = Timeline.Segments.Select(s => new CutSegment(s.StartSeconds, s.EndSeconds)).ToList();
+                List<CutSegment> effective = LosslessCutService.ResolveEffectiveSegments(raw, totalDur, _isRemoveSegmentMode);
+                IReadOnlyList<double> keyframes = _currentMediaInfo?.Keyframes ?? [];
+
+                double maxOffset = 0;
+                foreach (CutSegment seg in effective)
+                {
+                    double off = LosslessCutService.EvaluateKeyframeStartOffset(keyframes, seg.StartSeconds);
+                    if (off > maxOffset) maxOffset = off;
+                }
+
+                if (maxOffset > 0.05)
+                {
+                    CutModeInfoBorder.Background = (Brush)FindResource("StudioWarningBgBrush");
+                    CutModeInfoBorder.BorderBrush = (Brush)FindResource("StudioWarningBrush");
+                    CutModeInfoText.Foreground = (Brush)FindResource("StudioWarningBrush");
+                    CutModeInfoText.Text = $"Uyarı: Başlangıç noktası keyframe üzerinde değil; Kayıpsız Kopya ~{maxOffset:0.0} sn geriden başlayabilir. Tam kesim için Tam Kare veya Akıllı Hızlı seçin.";
+                }
+                else
+                {
+                    CutModeInfoBorder.Background = (Brush)FindResource("StudioLosslessBgBrush");
+                    CutModeInfoBorder.BorderBrush = (Brush)FindResource("StudioLosslessBrush");
+                    CutModeInfoText.Foreground = (Brush)FindResource("StudioTextPrimaryBrush");
+                    CutModeInfoText.Text = "En hızlı mod (-c copy): yeniden kodlama yok. Başlangıç noktası en yakın önceki keyframe ile hizalı.";
+                }
+                break;
+            }
+
+            default:
+            {
+                HardwareAcceleratorInfo? hw = _hardwareResult?.Recommended;
+                bool isGpu = hw is { IsHardwareAccelerated: true };
+                CutModeInfoBorder.Background = (Brush)FindResource(isGpu ? "StudioGpuBgBrush" : "StudioAccentBgBrush");
+                CutModeInfoBorder.BorderBrush = (Brush)FindResource(isGpu ? "StudioGpuBrush" : "StudioAccentBrush");
+                CutModeInfoText.Foreground = (Brush)FindResource("StudioTextPrimaryBrush");
+                CutModeInfoText.Text = isGpu
+                    ? $"Seçtiğiniz başlangıç ve bitiş karesinden birebir kesilir ({hw!.ShortBadge} hızlandırmalı); 2-3 sn fazlalık kalmaz."
+                    : "Seçtiğiniz başlangıç ve bitiş karesinden birebir kesilir (CPU); 2-3 sn fazlalık kalmaz.";
+                break;
+            }
+        }
+    }
+
+    private void SetLastExportedOutput(string path, bool isFolder)
+    {
+        _lastExportedOutputPath = path;
+        _lastExportedIsFolder = isFolder;
+        OpenLastOutputFolderButton.Visibility = Visibility.Visible;
+        PlayLastOutputButton.Visibility = isFolder ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void OpenLastOutputFolder_Click(object sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrWhiteSpace(_lastExportedOutputPath))
+            return;
+
+        try
+        {
+            if (_lastExportedIsFolder && Directory.Exists(_lastExportedOutputPath))
+            {
+                Process.Start(new ProcessStartInfo
+                {
+                    FileName = "explorer.exe",
+                    Arguments = $"\"{_lastExportedOutputPath}\"",
+                    UseShellExecute = true
+                });
+            }
+            else if (File.Exists(_lastExportedOutputPath))
+            {
+                Process.Start(new ProcessStartInfo
+                {
+                    FileName = "explorer.exe",
+                    Arguments = $"/select,\"{_lastExportedOutputPath}\"",
+                    UseShellExecute = true
+                });
+            }
+        }
+        catch
+        {
+            // Ignore shell launch failures
+        }
+    }
+
+    private void PlayLastOutput_Click(object sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrWhiteSpace(_lastExportedOutputPath) || !File.Exists(_lastExportedOutputPath))
+            return;
+
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = _lastExportedOutputPath,
+                UseShellExecute = true
+            });
+        }
+        catch
+        {
+            // Ignore shell launch failures
+        }
     }
 
     private void Mute_Click(object sender, RoutedEventArgs e)
@@ -2017,14 +2569,19 @@ public partial class MainWindow : FluentWindow
                 return;
             }
 
-            List<CutSegment> segments = Timeline.Segments
+            List<CutSegment> rawSegments = Timeline.Segments
                 .Where(s => s.DurationSeconds > 0.05)
                 .Select(s => new CutSegment(s.StartSeconds, s.EndSeconds))
                 .ToList();
 
+            double sourceDuration = Timeline.Duration > 0 ? Timeline.Duration : (_currentMediaInfo?.DurationSeconds ?? 0);
+            List<CutSegment> segments = LosslessCutService.ResolveEffectiveSegments(rawSegments, sourceDuration, _isRemoveSegmentMode);
+
             if (segments.Count == 0)
             {
-                StatusBarText.Text = "Uyarı • Kuyruğa eklemek için en az bir segment (I / O veya + Segment) seçin.";
+                StatusBarText.Text = _isRemoveSegmentMode
+                    ? "Uyarı • Seçili çıkarma alanları tüm videoyu kapsıyor; geriye çıktı kalmıyor."
+                    : "Uyarı • Kuyruğa eklemek için en az bir segment (S / E veya + Segment) seçin.";
                 StatusDot.Fill = (Brush)FindResource("StudioWarningBrush");
                 return;
             }
@@ -2039,11 +2596,18 @@ public partial class MainWindow : FluentWindow
                     Path.GetDirectoryName(inputFile) ?? Environment.GetFolderPath(Environment.SpecialFolder.MyVideos),
                     $"{Path.GetFileNameWithoutExtension(inputFile)}_parts");
 
+            VideoCutOptions cutOptions = BuildCurrentCutOptions();
             double totalDur = segments.Sum(s => s.DurationSeconds);
-            _queueViewModel.EnqueueLosslessCut(inputFile, outputTarget, segments, mergeIntoOne, totalDur, _audioOptions);
+            _queueViewModel.EnqueueLosslessCut(inputFile, outputTarget, segments, mergeIntoOne, totalDur, _audioOptions, cutOptions);
 
-            StatusDot.Fill = (Brush)FindResource("StudioLosslessBrush");
-            StatusBarText.Text = $"Kuyruğa eklendi (Kayıpsız Kesim) • {Path.GetFileName(inputFile)} ({_queueViewModel.PendingCount} iş bekliyor)";
+            StatusDot.Fill = (Brush)FindResource(_cutAccuracyMode == CutAccuracyMode.FrameAccurate ? "StudioGpuBrush" : "StudioLosslessBrush");
+            string modeLabel = _cutAccuracyMode switch
+            {
+                CutAccuracyMode.SmartCut => "Akıllı Hızlı Kesim",
+                CutAccuracyMode.KeyframeCopy => "Kayıpsız Kesim",
+                _ => "Tam Kare Kesim"
+            };
+            StatusBarText.Text = $"Kuyruğa eklendi ({modeLabel}) • {Path.GetFileName(inputFile)} ({_queueViewModel.PendingCount} iş bekliyor)";
             return;
         }
 
@@ -2640,6 +3204,7 @@ public partial class MainWindow : FluentWindow
                 TelemetryText.Text = result.UsedLosslessConcat
                     ? "100%  •  Kayıpsız Concat  •  Tamamlandı"
                     : $"100%  •  {resolved.VideoEncoder}  •  Tamamlandı";
+                SetLastExportedOutput(saveDialog.FileName, isFolder: false);
             }
             else
             {
@@ -2680,7 +3245,8 @@ public partial class MainWindow : FluentWindow
             AudioStreamCard.Visibility = _isAutoSplitSubMode ? Visibility.Collapsed : Visibility.Visible;
             RightPanelModuleSubtitle.Text = _isAutoSplitSubMode
                 ? "Videoyu süreye, hedef dosya boyutuna (MB) veya eşit parçalara kayıpsız olarak otomatik bölün."
-                : "Yeniden kodlama olmadan kayıpsız kesim (Stream Copy), ses kanalı seçimi ve çoklu segment dışa aktarma.";
+                : "Tam Kare hassas kesim, Akıllı Hızlı (Bandicut modu) veya keyframe hizalı Kayıpsız Kopya.";
+            RefreshCutModeInfoUi();
             RefreshSplitEstimateUi();
             UpdateSmartModeBadge();
         }
@@ -2856,6 +3422,7 @@ public partial class MainWindow : FluentWindow
                 StatusDot.Fill = (Brush)FindResource("StudioLosslessBrush");
                 StatusBarText.Text = $"{result.Message} ({result.Elapsed:mm\\:ss})";
                 TelemetryText.Text = $"100%  •  {result.OutputFiles.Count} parça  •  Tamamlandı";
+                SetLastExportedOutput(folderDialog.FolderName, isFolder: true);
             }
             else
             {
@@ -3018,6 +3585,7 @@ public partial class MainWindow : FluentWindow
                 StatusDot.Fill = (Brush)FindResource("StudioLosslessBrush");
                 StatusBarText.Text = $"Dönüştürme tamamlandı ({result.Elapsed:mm\\:ss}) • {Path.GetFileName(saveDialog.FileName)}";
                 TelemetryText.Text = $"100%  •  {resolved.VideoEncoder}  •  Tamamlandı";
+                SetLastExportedOutput(saveDialog.FileName, isFolder: false);
             }
             else
             {
@@ -3046,17 +3614,31 @@ public partial class MainWindow : FluentWindow
         }
     }
 
+    private VideoCutOptions BuildCurrentCutOptions() => new()
+    {
+        Mode = _cutAccuracyMode,
+        RemoveSelectedMode = _isRemoveSegmentMode,
+        Hardware = _hardwareResult?.Recommended,
+        MediaInfo = _currentMediaInfo,
+        AudioOptions = _audioOptions.Clone()
+    };
+
     private async Task ExportLosslessCutDirectAsync()
     {
         string inputFile = _mpvHost.CurrentFilePath!;
-        List<CutSegment> segments = Timeline.Segments
+        List<CutSegment> rawSegments = Timeline.Segments
             .Where(s => s.DurationSeconds > 0.05)
             .Select(s => new CutSegment(s.StartSeconds, s.EndSeconds))
             .ToList();
 
+        double sourceDuration = Timeline.Duration > 0 ? Timeline.Duration : (_currentMediaInfo?.DurationSeconds ?? 0);
+        List<CutSegment> segments = LosslessCutService.ResolveEffectiveSegments(rawSegments, sourceDuration, _isRemoveSegmentMode);
+
         if (segments.Count == 0)
         {
-            StatusBarText.Text = "Uyarı • Dışa aktarmak için en az bir segment (I / O veya + Segment) seçin.";
+            StatusBarText.Text = _isRemoveSegmentMode
+                ? "Uyarı • Seçili çıkarma alanları tüm videoyu kapsıyor; geriye çıktı kalmıyor."
+                : "Uyarı • Dışa aktarmak için en az bir segment (S / E veya + Segment) seçin.";
             StatusDot.Fill = (Brush)FindResource("StudioWarningBrush");
             return;
         }
@@ -3070,11 +3652,18 @@ public partial class MainWindow : FluentWindow
         string? outputFile = null;
         string? outputFolder = null;
 
+        string modeDialogTitle = _cutAccuracyMode switch
+        {
+            CutAccuracyMode.SmartCut => "Akıllı Hızlı Çıktı Dosyasını Kaydet",
+            CutAccuracyMode.KeyframeCopy => "Kayıpsız Kopya Çıktı Dosyasını Kaydet",
+            _ => "Tam Kare Çıktı Dosyasını Kaydet"
+        };
+
         if (mergeIntoOne)
         {
             var saveDialog = new SaveFileDialog
             {
-                Title = "Kayıpsız Çıktı Dosyasını Kaydet",
+                Title = modeDialogTitle,
                 InitialDirectory = initialDir,
                 FileName = $"{baseName}_cut{ext}",
                 DefaultExt = ext,
@@ -3100,6 +3689,8 @@ public partial class MainWindow : FluentWindow
             outputFolder = folderDialog.FolderName;
         }
 
+        VideoCutOptions cutOptions = BuildCurrentCutOptions();
+
         _isExporting = true;
         _exportCts = new CancellationTokenSource();
         RefreshActionBarButtons();
@@ -3107,12 +3698,23 @@ public partial class MainWindow : FluentWindow
         StatusProgressBar.Visibility = Visibility.Visible;
         StatusDot.Fill = (Brush)FindResource("StudioAccentBrush");
 
+        string defaultModeBadge = _cutAccuracyMode switch
+        {
+            CutAccuracyMode.SmartCut => "Akıllı Hızlı",
+            CutAccuracyMode.KeyframeCopy => "Kayıpsız Kopya",
+            _ => _hardwareResult?.Recommended is { IsHardwareAccelerated: true } hw
+                ? $"Tam Kare ({hw.ShortBadge})"
+                : "Tam Kare (CPU)"
+        };
+
         var progress = new Progress<LosslessCutProgress>(p =>
         {
-            int pct = p.TotalSteps > 0 ? (int)Math.Round(100.0 * p.CurrentStep / p.TotalSteps) : 0;
+            double pct = p.Percent ?? (p.TotalSteps > 0 ? 100.0 * p.CurrentStep / p.TotalSteps : 0);
             StatusProgressBar.Value = pct;
             StatusBarText.Text = p.StatusMessage;
-            TelemetryText.Text = $"{pct}%  •  Stream Copy  •  Adım {p.CurrentStep}/{p.TotalSteps}";
+            TelemetryText.Text = !string.IsNullOrWhiteSpace(p.Telemetry)
+                ? p.Telemetry
+                : $"{pct:0}%  •  {defaultModeBadge}  •  Adım {p.CurrentStep}/{p.TotalSteps}";
         });
 
         try
@@ -3121,17 +3723,17 @@ public partial class MainWindow : FluentWindow
             if (segments.Count == 1 && outputFile is not null)
             {
                 result = await LosslessCutService.CutSingleSegmentAsync(
-                    inputFile, outputFile, segments[0], progress, _exportCts.Token, _audioOptions);
+                    inputFile, outputFile, segments[0], progress, _exportCts.Token, _audioOptions, cutOptions);
             }
             else if (mergeIntoOne && outputFile is not null)
             {
                 result = await LosslessCutService.CutAndMergeSegmentsAsync(
-                    inputFile, outputFile, segments, progress, _exportCts.Token, _audioOptions);
+                    inputFile, outputFile, segments, progress, _exportCts.Token, _audioOptions, cutOptions);
             }
             else
             {
                 result = await LosslessCutService.CutMultipleSegmentsSeparateAsync(
-                    inputFile, outputFolder!, segments, progress, _exportCts.Token, _audioOptions);
+                    inputFile, outputFolder!, segments, progress, _exportCts.Token, _audioOptions, cutOptions);
             }
 
             if (result.Success)
@@ -3139,19 +3741,23 @@ public partial class MainWindow : FluentWindow
                 StatusProgressBar.Value = 100;
                 StatusDot.Fill = (Brush)FindResource("StudioLosslessBrush");
                 StatusBarText.Text = result.Message;
-                TelemetryText.Text = "100%  •  Kayıpsız Kopya  •  Tamamlandı";
+                TelemetryText.Text = $"100%  •  {defaultModeBadge}  •  Tamamlandı";
+                if (mergeIntoOne && outputFile is not null)
+                    SetLastExportedOutput(outputFile, isFolder: false);
+                else if (outputFolder is not null)
+                    SetLastExportedOutput(outputFolder, isFolder: true);
             }
             else
             {
                 StatusDot.Fill = (Brush)FindResource("StudioWarningBrush");
                 StatusBarText.Text = result.Message;
-                TelemetryText.Text = "Hata • Stream Copy başarısız";
+                TelemetryText.Text = $"Hata • {defaultModeBadge} başarısız";
             }
         }
         catch (OperationCanceledException)
         {
             StatusDot.Fill = (Brush)FindResource("StudioWarningBrush");
-            StatusBarText.Text = "Kayıpsız kesim iptal edildi.";
+            StatusBarText.Text = "Kesim işlemi iptal edildi.";
             TelemetryText.Text = "İptal edildi";
         }
         finally
@@ -3200,30 +3806,119 @@ public partial class MainWindow : FluentWindow
         if (_activeModule is "Queue" or "Merge" || !_mpvHost.IsMediaLoaded)
             return;
 
+        bool focusInSelector = Keyboard.FocusedElement is ComboBox or ComboBoxItem or ListBox or ListBoxItem;
+
         switch (actualKey)
         {
+            case Key.Space when mods == ModifierKeys.Control:
+                Stop_Click(this, new RoutedEventArgs());
+                e.Handled = true;
+                break;
+
             case Key.Space:
                 _mpvHost.TogglePlayPause();
                 e.Handled = true;
                 break;
 
+            case Key.Left when mods == ModifierKeys.Control:
+                JumpToPreviousKeyframe();
+                e.Handled = true;
+                break;
+
+            case Key.Right when mods == ModifierKeys.Control:
+                JumpToNextKeyframe();
+                e.Handled = true;
+                break;
+
+            case Key.Left when mods == ModifierKeys.Alt:
+                CancelSegmentPreview(pausePlayback: false);
+                _mpvHost.SeekRelative(-5.0);
+                e.Handled = true;
+                break;
+
+            case Key.Right when mods == ModifierKeys.Alt:
+                CancelSegmentPreview(pausePlayback: false);
+                _mpvHost.SeekRelative(5.0);
+                e.Handled = true;
+                break;
+
+            case Key.Left when mods == ModifierKeys.Shift:
+                CancelSegmentPreview(pausePlayback: false);
+                _mpvHost.SeekRelative(-1.0);
+                e.Handled = true;
+                break;
+
+            case Key.Right when mods == ModifierKeys.Shift:
+                CancelSegmentPreview(pausePlayback: false);
+                _mpvHost.SeekRelative(1.0);
+                e.Handled = true;
+                break;
+
             case Key.Left:
+                CancelSegmentPreview(pausePlayback: false);
                 _mpvHost.StepBackward();
                 e.Handled = true;
                 break;
 
             case Key.Right:
+                CancelSegmentPreview(pausePlayback: false);
                 _mpvHost.StepForward();
                 e.Handled = true;
                 break;
 
-            case Key.I:
+            case Key.S when mods == ModifierKeys.None:
+            case Key.I when mods == ModifierKeys.None:
                 Timeline.SetInPoint(_mpvHost.Position);
                 e.Handled = true;
                 break;
 
-            case Key.O:
+            case Key.E when mods == ModifierKeys.None:
+            case Key.O when mods == ModifierKeys.None:
                 Timeline.SetOutPoint(_mpvHost.Position);
+                e.Handled = true;
+                break;
+
+            case Key.B when mods is ModifierKeys.None or ModifierKeys.Control:
+                Timeline.SplitAtPlayhead();
+                e.Handled = true;
+                break;
+
+            case Key.N when mods == ModifierKeys.Control:
+                Timeline.AddSegmentAtPlayhead();
+                e.Handled = true;
+                break;
+
+            case Key.P when mods == ModifierKeys.Control:
+                ToggleSegmentPreview();
+                e.Handled = true;
+                break;
+
+            case Key.M when mods == ModifierKeys.None:
+                Mute_Click(this, new RoutedEventArgs());
+                e.Handled = true;
+                break;
+
+            case Key.Up when mods == ModifierKeys.None && !focusInSelector:
+                TimelineSegment? prevSeg = Timeline.SelectPreviousSegment();
+                if (prevSeg is not null)
+                {
+                    CancelSegmentPreview(pausePlayback: false);
+                    _mpvHost.SeekAbsolute(prevSeg.StartSeconds);
+                    Timeline.CurrentPosition = prevSeg.StartSeconds;
+                    CurrentTimeText.Text = FormatTimecode(prevSeg.StartSeconds);
+                }
+                e.Handled = true;
+                break;
+
+            case Key.Down when mods == ModifierKeys.None && !focusInSelector:
+                TimelineSegment? nextSeg = Timeline.SelectNextSegment();
+                if (nextSeg is not null)
+                {
+                    CancelSegmentPreview(pausePlayback: false);
+                    _mpvHost.SeekAbsolute(nextSeg.StartSeconds);
+                    Timeline.CurrentPosition = nextSeg.StartSeconds;
+                    CurrentTimeText.Text = FormatTimecode(nextSeg.StartSeconds);
+                }
                 e.Handled = true;
                 break;
 

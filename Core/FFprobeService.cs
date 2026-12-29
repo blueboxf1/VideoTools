@@ -21,7 +21,15 @@ public sealed record MediaStreamInfo(
     string? Profile = null,
     string? SampleAspectRatio = null,
     int RotationDegrees = 0,
-    bool IsAttachedPic = false);
+    bool IsAttachedPic = false,
+    string? TimeBase = null,
+    int Level = 0,
+    string? ColorRange = null,
+    string? ColorSpace = null,
+    string? ColorTransfer = null,
+    string? ColorPrimaries = null,
+    int HasBFrames = 0,
+    string? ChannelLayout = null);
 
 public sealed record MediaChapterInfo(
     int Index,
@@ -44,7 +52,8 @@ public sealed record MediaInfo(
     IReadOnlyList<MediaStreamInfo> AudioStreams,
     IReadOnlyList<MediaStreamInfo> SubtitleStreams,
     IReadOnlyList<double> Keyframes,
-    IReadOnlyList<MediaChapterInfo>? Chapters = null)
+    IReadOnlyList<MediaChapterInfo>? Chapters = null,
+    double FormatStartTime = 0)
 {
     public MediaStreamInfo? PrimaryVideoStream =>
         VideoStreams.FirstOrDefault(v => !v.IsAttachedPic) ?? VideoStreams.FirstOrDefault();
@@ -60,6 +69,27 @@ public sealed record MediaInfo(
     public string? VideoProfile => PrimaryVideoStream?.Profile;
 
     public string? SampleAspectRatio => PrimaryVideoStream?.SampleAspectRatio;
+
+    public int VideoTimeScale
+    {
+        get
+        {
+            string? tb = PrimaryVideoStream?.TimeBase;
+            if (string.IsNullOrWhiteSpace(tb))
+                return 0;
+
+            int slash = tb.IndexOf('/');
+            if (slash > 0 &&
+                int.TryParse(tb[..slash], NumberStyles.Integer, CultureInfo.InvariantCulture, out int num) &&
+                int.TryParse(tb[(slash + 1)..], NumberStyles.Integer, CultureInfo.InvariantCulture, out int den) &&
+                num == 1 && den > 0)
+            {
+                return den;
+            }
+
+            return 0;
+        }
+    }
 
     public string ResolutionText => DisplayWidth > 0 && DisplayHeight > 0 ? $"{DisplayWidth}×{DisplayHeight}" : "--";
     public string BitRateText => BitRate > 0 ? $"{BitRate / 1000.0:0} kbps" : "--";
@@ -89,10 +119,14 @@ public static class FFprobeService
             long size = new FileInfo(filePath).Length;
             long formatBitRate = 0;
 
+            double formatStartTime = 0;
+
             if (root.TryGetProperty("format", out JsonElement formatEl))
             {
                 formatName = GetString(formatEl, "format_name") ?? string.Empty;
                 duration = ParseDouble(GetString(formatEl, "duration"));
+                double parsedStart = ParseDouble(GetString(formatEl, "start_time"));
+                if (parsedStart > 0) formatStartTime = parsedStart;
                 long parsedSize = ParseLong(GetString(formatEl, "size"));
                 if (parsedSize > 0) size = parsedSize;
                 formatBitRate = ParseLong(GetString(formatEl, "bit_rate"));
@@ -160,10 +194,19 @@ public static class FFprobeService
                     string? pixelFormat = GetString(streamEl, "pix_fmt");
                     string? profile = GetString(streamEl, "profile");
                     string? sar = GetString(streamEl, "sample_aspect_ratio");
+                    string? timeBase = GetString(streamEl, "time_base");
+                    int level = streamEl.TryGetProperty("level", out JsonElement lvlEl) && lvlEl.TryGetInt32(out int lvl) ? lvl : 0;
+                    string? colorRange = GetString(streamEl, "color_range");
+                    string? colorSpace = GetString(streamEl, "color_space");
+                    string? colorTransfer = GetString(streamEl, "color_transfer");
+                    string? colorPrimaries = GetString(streamEl, "color_primaries");
+                    int hasBFrames = streamEl.TryGetProperty("has_b_frames", out JsonElement bfEl) && bfEl.TryGetInt32(out int bf) ? bf : 0;
+                    string? channelLayout = GetString(streamEl, "channel_layout");
 
                     var streamInfo = new MediaStreamInfo(
                         index, codecType, codecName, language, title, width, height, fps, channels, sampleRate, bitRate,
-                        pixelFormat, profile, sar, rotationDegrees, isAttachedPic);
+                        pixelFormat, profile, sar, rotationDegrees, isAttachedPic,
+                        timeBase, level, colorRange, colorSpace, colorTransfer, colorPrimaries, hasBFrames, channelLayout);
 
                     switch (codecType)
                     {
@@ -222,7 +265,8 @@ public static class FFprobeService
                 AudioStreams: audioStreams,
                 SubtitleStreams: subtitleStreams,
                 Keyframes: [],
-                Chapters: chapters);
+                Chapters: chapters,
+                FormatStartTime: formatStartTime);
         }
         catch
         {
@@ -230,48 +274,122 @@ public static class FFprobeService
         }
     }
 
-    public static async Task<IReadOnlyList<double>> ProbeKeyframesAsync(string filePath, CancellationToken cancellationToken = default)
+    public static async Task<IReadOnlyList<double>> ProbeKeyframesAsync(
+        string filePath,
+        CancellationToken cancellationToken = default,
+        double formatStartTime = 0)
     {
         string? ffprobePath = HardwareDetector.ResolveToolPath("ffprobe.exe");
         if (string.IsNullOrEmpty(ffprobePath) || !File.Exists(filePath))
             return [];
 
-        string arguments = $"-v error -select_streams v:0 -show_entries packet=pts_time,dts_time,flags -of json \"{filePath}\"";
-        string? json = await RunProcessCaptureStdoutAsync(ffprobePath, arguments, cancellationToken);
-        if (string.IsNullOrWhiteSpace(json))
-            return [];
+        string arguments = $"-v error -select_streams v:0 -show_entries packet=pts_time,dts_time,flags -of compact=p=0 \"{filePath}\"";
+        var startInfo = new ProcessStartInfo
+        {
+            FileName = ffprobePath,
+            Arguments = arguments,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true
+        };
 
+        Process? process = null;
         try
         {
-            using JsonDocument doc = JsonDocument.Parse(json);
-            if (!doc.RootElement.TryGetProperty("packets", out JsonElement packetsEl) ||
-                packetsEl.ValueKind != JsonValueKind.Array)
-            {
+            process = Process.Start(startInfo);
+            if (process is null)
                 return [];
-            }
 
+            Task<string> stderrTask = process.StandardError.ReadToEndAsync(cancellationToken);
             var keyframes = new List<double>();
-            foreach (JsonElement packet in packetsEl.EnumerateArray())
+            bool normalizeStart = formatStartTime > 0.25;
+
+            while (true)
             {
-                string? flags = GetString(packet, "flags");
-                if (string.IsNullOrEmpty(flags) || !flags.Contains('K', StringComparison.OrdinalIgnoreCase))
+                string? line = await process.StandardOutput.ReadLineAsync(cancellationToken);
+                if (line is null)
+                    break;
+
+                if (!TryParseCompactKeyframeTimestamp(line, out double ts))
                     continue;
 
-                double ts = ParseDouble(GetString(packet, "pts_time"));
-                if (ts < 0)
-                    ts = ParseDouble(GetString(packet, "dts_time"));
+                if (normalizeStart)
+                    ts = Math.Max(0, ts - formatStartTime);
 
-                if (ts >= 0)
-                    keyframes.Add(ts);
+                keyframes.Add(ts);
             }
+
+            await process.WaitForExitAsync(cancellationToken);
+            await stderrTask;
+
+            if (process.ExitCode != 0 && keyframes.Count == 0)
+                return [];
 
             keyframes.Sort();
             return DeduplicateKeyframes(keyframes);
         }
         catch
         {
+            TryKill(process);
             return [];
         }
+        finally
+        {
+            process?.Dispose();
+        }
+    }
+
+    private static bool TryParseCompactKeyframeTimestamp(string line, out double timestamp)
+    {
+        timestamp = -1;
+        if (string.IsNullOrEmpty(line))
+            return false;
+
+        double pts = -1;
+        double dts = -1;
+        bool isKeyframe = false;
+
+        int start = 0;
+        while (start < line.Length)
+        {
+            int sep = line.IndexOf('|', start);
+            ReadOnlySpan<char> token = sep < 0 ? line.AsSpan(start) : line.AsSpan(start, sep - start);
+            start = sep < 0 ? line.Length : sep + 1;
+
+            int eq = token.IndexOf('=');
+            if (eq <= 0)
+                continue;
+
+            ReadOnlySpan<char> key = token[..eq];
+            ReadOnlySpan<char> val = token[(eq + 1)..];
+
+            if (key.SequenceEqual("flags"))
+            {
+                if (val.Contains('K') || val.Contains('k'))
+                    isKeyframe = true;
+            }
+            else if (key.SequenceEqual("pts_time"))
+            {
+                if (double.TryParse(val, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsedPts))
+                    pts = parsedPts;
+            }
+            else if (key.SequenceEqual("dts_time"))
+            {
+                if (double.TryParse(val, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsedDts))
+                    dts = parsedDts;
+            }
+        }
+
+        if (!isKeyframe)
+            return false;
+
+        double ts = pts >= 0 ? pts : dts;
+        if (ts < 0)
+            return false;
+
+        timestamp = ts;
+        return true;
     }
 
     public static async Task<float[]> ExtractWaveformPeaksAsync(

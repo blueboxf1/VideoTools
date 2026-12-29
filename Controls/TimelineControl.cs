@@ -24,7 +24,7 @@ public sealed class TimelineControl : FrameworkElement
 {
     private const double RulerHeight = 24.0;
     private const double ScrollbarHeight = 6.0;
-    private const double HandleHitRadius = 8.0;
+    private const double HandleHitRadius = 12.0;
     private const double MinSegmentDuration = 0.05;
     private const double MinZoom = 1.0;
     private const double MaxZoom = 40.0;
@@ -35,14 +35,27 @@ public sealed class TimelineControl : FrameworkElement
     private static readonly Brush TickBrush = Freeze(new SolidColorBrush(Color.FromRgb(0x52, 0x52, 0x5B)));
     private static readonly Brush LabelBrush = Freeze(new SolidColorBrush(Color.FromRgb(0xA1, 0xA1, 0xAA)));
     private static readonly Brush WaveformBrush = Freeze(new SolidColorBrush(Color.FromArgb(0x66, 0x3B, 0x82, 0xF6)));
-    private static readonly Brush WaveformActiveBrush = Freeze(new SolidColorBrush(Color.FromArgb(0xB8, 0x3B, 0x82, 0xF6)));
+    private static readonly Brush WaveformActiveBrush = Freeze(new SolidColorBrush(Color.FromArgb(0xC2, 0x3B, 0x82, 0xF6)));
+    private static readonly Brush WaveformRemoveBrush = Freeze(new SolidColorBrush(Color.FromArgb(0x70, 0xEF, 0x44, 0x44)));
     private static readonly Brush CenterLineBrush = Freeze(new SolidColorBrush(Color.FromArgb(0x33, 0xA1, 0xA1, 0xAA)));
     private static readonly Brush KeyframeBrush = Freeze(new SolidColorBrush(Color.FromRgb(0x10, 0xB9, 0x81)));
-    private static readonly Brush SegmentSelectedFill = Freeze(new SolidColorBrush(Color.FromArgb(0x30, 0xF5, 0x9E, 0x0B)));
+
+    // Keep mode visuals
+    private static readonly Brush ExcludedVeilBrush = Freeze(new SolidColorBrush(Color.FromArgb(0x9A, 0x06, 0x06, 0x0A)));
+    private static readonly Brush SegmentSelectedFill = Freeze(new SolidColorBrush(Color.FromArgb(0x2E, 0xF5, 0x9E, 0x0B)));
     private static readonly Brush SegmentSelectedBorder = Freeze(new SolidColorBrush(Color.FromRgb(0xF5, 0x9E, 0x0B)));
     private static readonly Brush SegmentFill = Freeze(new SolidColorBrush(Color.FromArgb(0x24, 0x10, 0xB9, 0x81)));
     private static readonly Brush SegmentBorder = Freeze(new SolidColorBrush(Color.FromRgb(0x10, 0xB9, 0x81)));
-    private static readonly Brush SegmentTagBg = Freeze(new SolidColorBrush(Color.FromArgb(0xDD, 0x18, 0x18, 0x1C)));
+
+    // Remove (cut-out) mode visuals
+    private static readonly Brush RemoveSegmentFill = Freeze(new SolidColorBrush(Color.FromArgb(0x44, 0xEF, 0x44, 0x44)));
+    private static readonly Brush RemoveSegmentSelectedFill = Freeze(new SolidColorBrush(Color.FromArgb(0x5A, 0xEF, 0x44, 0x44)));
+    private static readonly Brush RemoveSegmentBorder = Freeze(new SolidColorBrush(Color.FromRgb(0xEF, 0x44, 0x44)));
+    private static readonly Brush RemoveHatchBrush = Freeze(new SolidColorBrush(Color.FromArgb(0x36, 0xEF, 0x44, 0x44)));
+
+    private static readonly Brush SegmentTagBg = Freeze(new SolidColorBrush(Color.FromArgb(0xE6, 0x14, 0x14, 0x18)));
+    private static readonly Brush TooltipBgBrush = Freeze(new SolidColorBrush(Color.FromArgb(0xF2, 0x18, 0x18, 0x1F)));
+    private static readonly Brush TooltipTextBrush = Freeze(new SolidColorBrush(Color.FromRgb(0xF4, 0xF4, 0xF5)));
     private static readonly Brush PlayheadBrush = Freeze(new SolidColorBrush(Color.FromRgb(0xF4, 0xF4, 0xF5)));
     private static readonly Brush PlayheadCapBrush = Freeze(new SolidColorBrush(Color.FromRgb(0x3B, 0x82, 0xF6)));
     private static readonly Brush ScrollTrackBrush = Freeze(new SolidColorBrush(Color.FromRgb(0x18, 0x18, 0x1C)));
@@ -53,8 +66,17 @@ public sealed class TimelineControl : FrameworkElement
     private static readonly Pen CenterLinePen = Freeze(new Pen(CenterLineBrush, 1.0));
     private static readonly Pen KeyframePen = Freeze(new Pen(KeyframeBrush, 1.25));
     private static readonly Pen PlayheadPen = Freeze(new Pen(PlayheadBrush, 1.5));
-    private static readonly Pen SelectedSegmentPen = Freeze(new Pen(SegmentSelectedBorder, 1.5));
-    private static readonly Pen SegmentPen = Freeze(new Pen(SegmentBorder, 1.25));
+    private static readonly Pen SelectedSegmentPen = Freeze(new Pen(SegmentSelectedBorder, 2.0));
+    private static readonly Pen SegmentPen = Freeze(new Pen(SegmentBorder, 1.5));
+    private static readonly Pen RemoveSegmentPen = Freeze(new Pen(RemoveSegmentBorder, 1.5));
+    private static readonly Pen RemoveSegmentSelectedPen = Freeze(new Pen(RemoveSegmentBorder, 2.2));
+    private static readonly Pen RemoveHatchPen = Freeze(new Pen(RemoveHatchBrush, 1.2));
+    private static readonly Pen BracketPenSelected = Freeze(new Pen(SegmentSelectedBorder, 2.5));
+    private static readonly Pen BracketPenKeep = Freeze(new Pen(SegmentBorder, 2.0));
+    private static readonly Pen BracketPenRemove = Freeze(new Pen(RemoveSegmentBorder, 2.5));
+    private static readonly Pen HandleGripPen = Freeze(new Pen(Freeze(new SolidColorBrush(Color.FromRgb(0x14, 0x14, 0x18))), 1.2));
+    private static readonly Pen TooltipBorderPen = Freeze(new Pen(SegmentSelectedBorder, 1.0));
+    private static readonly Pen TooltipNeutralBorderPen = Freeze(new Pen(PlayheadCapBrush, 1.0));
 
     private static readonly Typeface MonoTypeface = new(
         new FontFamily("Cascadia Mono, Consolas, Courier New"),
@@ -86,13 +108,25 @@ public sealed class TimelineControl : FrameworkElement
     private double _zoomLevel = 1.0;
     private double _viewportStartSeconds;
     private TimelineSegment? _selectedSegment;
+    private bool _isRemoveMode;
 
     private DragMode _dragMode = DragMode.None;
     private TimelineSegment? _dragSegment;
     private double _panAnchorX;
     private double _panAnchorStartSeconds;
 
-    public bool SnapToKeyframes { get; set; } = true;
+    public bool SnapToKeyframes { get; set; } = false;
+
+    public bool IsRemoveMode
+    {
+        get => _isRemoveMode;
+        set
+        {
+            if (_isRemoveMode == value) return;
+            _isRemoveMode = value;
+            InvalidateVisual();
+        }
+    }
 
     public double Duration
     {
@@ -165,6 +199,83 @@ public sealed class TimelineControl : FrameworkElement
         SegmentsChanged?.Invoke(this, EventArgs.Empty);
     }
 
+    public void InitializeFullVideoSegment(double duration)
+    {
+        if (duration <= 0) return;
+
+        _duration = duration;
+        _segments.Clear();
+        var full = new TimelineSegment(0, duration);
+        _segments.Add(full);
+        _selectedSegment = full;
+        ClampViewport();
+        InvalidateVisual();
+
+        SelectedSegmentChanged?.Invoke(this, full);
+        SegmentsChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    public void UpdateFullSegmentEndIfUntouched(double oldDuration, double newDuration)
+    {
+        if (newDuration <= 0) return;
+
+        _duration = newDuration;
+        if (_segments.Count == 1)
+        {
+            TimelineSegment only = _segments[0];
+            bool startsAtZero = only.StartSeconds <= 0.05;
+            bool endsAtOld = oldDuration > 0
+                ? Math.Abs(only.EndSeconds - oldDuration) <= 0.75
+                : only.EndSeconds <= 0.05;
+
+            if (startsAtZero && endsAtOld)
+            {
+                only.EndSeconds = newDuration;
+                ClampViewport();
+                InvalidateVisual();
+                SegmentsChanged?.Invoke(this, EventArgs.Empty);
+                return;
+            }
+        }
+
+        ClampViewport();
+        InvalidateVisual();
+    }
+
+    public void ResetToFullVideo()
+    {
+        if (_duration <= 0) return;
+
+        _segments.Clear();
+        var full = new TimelineSegment(0, _duration);
+        _segments.Add(full);
+        _selectedSegment = full;
+        InvalidateVisual();
+
+        SelectedSegmentChanged?.Invoke(this, full);
+        SegmentsChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    public void ShrinkFullSegmentForRemoveMode(double playheadSeconds)
+    {
+        if (_duration <= 0 || _segments.Count != 1)
+            return;
+
+        TimelineSegment only = _segments[0];
+        if (only.StartSeconds > 0.05 || Math.Abs(only.EndSeconds - _duration) > 0.5)
+            return;
+
+        double span = Math.Clamp(_duration * 0.25, 1.0, Math.Min(15.0, _duration * 0.5));
+        double anchor = Math.Clamp(playheadSeconds, 0, Math.Max(0, _duration - span));
+        if (anchor <= 0.05 && _duration > span * 2)
+            anchor = (_duration - span) * 0.5;
+
+        only.StartSeconds = Math.Clamp(anchor, 0, Math.Max(0, _duration - MinSegmentDuration));
+        only.EndSeconds = Math.Clamp(only.StartSeconds + span, only.StartSeconds + MinSegmentDuration, _duration);
+        InvalidateVisual();
+        SegmentsChanged?.Invoke(this, EventArgs.Empty);
+    }
+
     public void SetKeyframes(IReadOnlyList<double> keyframes)
     {
         _keyframes = keyframes ?? [];
@@ -188,6 +299,36 @@ public sealed class TimelineControl : FrameworkElement
         _selectedSegment = segment;
         InvalidateVisual();
         SelectedSegmentChanged?.Invoke(this, _selectedSegment);
+    }
+
+    public TimelineSegment? SelectPreviousSegment()
+    {
+        if (_segments.Count == 0) return null;
+        if (_selectedSegment is null)
+        {
+            SelectSegment(_segments[0]);
+            return _selectedSegment;
+        }
+
+        int idx = _segments.IndexOf(_selectedSegment);
+        int prev = idx > 0 ? idx - 1 : 0;
+        SelectSegment(_segments[prev]);
+        return _selectedSegment;
+    }
+
+    public TimelineSegment? SelectNextSegment()
+    {
+        if (_segments.Count == 0) return null;
+        if (_selectedSegment is null)
+        {
+            SelectSegment(_segments[0]);
+            return _selectedSegment;
+        }
+
+        int idx = _segments.IndexOf(_selectedSegment);
+        int next = idx < _segments.Count - 1 ? idx + 1 : _segments.Count - 1;
+        SelectSegment(_segments[next]);
+        return _selectedSegment;
     }
 
     public void SetInPoint(double seconds)
@@ -252,6 +393,21 @@ public sealed class TimelineControl : FrameworkElement
         SegmentsChanged?.Invoke(this, EventArgs.Empty);
     }
 
+    public void UpdateSegmentRange(TimelineSegment segment, double newStart, double newEnd)
+    {
+        if (_duration <= 0 || !_segments.Contains(segment))
+            return;
+
+        double clampedStart = Math.Clamp(newStart, 0, Math.Max(0, _duration - MinSegmentDuration));
+        double clampedEnd = Math.Clamp(newEnd, clampedStart + MinSegmentDuration, _duration);
+
+        segment.StartSeconds = clampedStart;
+        segment.EndSeconds = clampedEnd;
+        SortSegments();
+        InvalidateVisual();
+        SegmentsChanged?.Invoke(this, EventArgs.Empty);
+    }
+
     public TimelineSegment? AddSegmentAtPlayhead()
     {
         if (_duration <= 0) return null;
@@ -277,19 +433,88 @@ public sealed class TimelineControl : FrameworkElement
         return seg;
     }
 
+    public bool SplitAtPlayhead()
+    {
+        if (_duration <= 0) return false;
+
+        double splitTime = ApplyKeyframeSnap(Math.Clamp(_currentPosition, 0, _duration));
+        TimelineSegment? containing = _segments.FirstOrDefault(
+            s => splitTime > s.StartSeconds + MinSegmentDuration && splitTime < s.EndSeconds - MinSegmentDuration);
+
+        if (containing is not null)
+        {
+            return SplitSegment(containing, splitTime);
+        }
+
+        // Bandicut Ctrl+B behavior: if playhead is outside segments, add from playhead to next segment start (or end)
+        if (splitTime >= _duration - MinSegmentDuration)
+            return false;
+
+        double nextBoundary = _segments
+            .Where(s => s.StartSeconds > splitTime + MinSegmentDuration)
+            .Select(s => s.StartSeconds)
+            .DefaultIfEmpty(_duration)
+            .Min();
+
+        if (nextBoundary - splitTime < MinSegmentDuration)
+            return false;
+
+        var added = new TimelineSegment(splitTime, nextBoundary);
+        _segments.Add(added);
+        _selectedSegment = added;
+        SortSegments();
+        InvalidateVisual();
+
+        SelectedSegmentChanged?.Invoke(this, added);
+        SegmentsChanged?.Invoke(this, EventArgs.Empty);
+        return true;
+    }
+
+    public bool SplitSegment(TimelineSegment segment, double splitTime)
+    {
+        if (_duration <= 0 || !_segments.Contains(segment))
+            return false;
+
+        double clamped = Math.Clamp(splitTime, 0, _duration);
+        if (clamped <= segment.StartSeconds + MinSegmentDuration || clamped >= segment.EndSeconds - MinSegmentDuration)
+            return false;
+
+        double originalEnd = segment.EndSeconds;
+        segment.EndSeconds = clamped;
+
+        var rightPiece = new TimelineSegment(clamped, originalEnd);
+        _segments.Add(rightPiece);
+        _selectedSegment = rightPiece;
+        SortSegments();
+        InvalidateVisual();
+
+        SelectedSegmentChanged?.Invoke(this, rightPiece);
+        SegmentsChanged?.Invoke(this, EventArgs.Empty);
+        return true;
+    }
+
+    public void RemoveSegment(TimelineSegment segment)
+    {
+        int idx = _segments.IndexOf(segment);
+        if (idx < 0) return;
+
+        bool wasSelected = segment == _selectedSegment;
+        _segments.RemoveAt(idx);
+
+        if (wasSelected)
+        {
+            _selectedSegment = _segments.Count > 0 ? _segments[Math.Min(idx, _segments.Count - 1)] : null;
+            SelectedSegmentChanged?.Invoke(this, _selectedSegment);
+        }
+
+        InvalidateVisual();
+        SegmentsChanged?.Invoke(this, EventArgs.Empty);
+    }
+
     public void RemoveSelectedSegment()
     {
         if (_selectedSegment is null) return;
-
-        int idx = _segments.IndexOf(_selectedSegment);
-        if (idx >= 0)
-            _segments.RemoveAt(idx);
-
-        _selectedSegment = _segments.Count > 0 ? _segments[Math.Min(idx, _segments.Count - 1)] : null;
-        InvalidateVisual();
-
-        SelectedSegmentChanged?.Invoke(this, _selectedSegment);
-        SegmentsChanged?.Invoke(this, EventArgs.Empty);
+        RemoveSegment(_selectedSegment);
     }
 
     public void ClearSegments()
@@ -336,6 +561,54 @@ public sealed class TimelineControl : FrameworkElement
             best = _keyframes[lo - 1];
 
         return best;
+    }
+
+    public double? FindPreviousOrCurrentKeyframe(double seconds, double tolerance = 0.03)
+    {
+        if (_keyframes.Count == 0) return null;
+
+        double target = seconds + tolerance;
+        double? best = null;
+        for (int i = 0; i < _keyframes.Count; i++)
+        {
+            if (_keyframes[i] <= target)
+                best = _keyframes[i];
+            else
+                break;
+        }
+
+        return best;
+    }
+
+    public double? FindPreviousKeyframe(double seconds)
+    {
+        if (_keyframes.Count == 0) return null;
+
+        double threshold = seconds - 0.05;
+        double? best = null;
+        for (int i = 0; i < _keyframes.Count; i++)
+        {
+            if (_keyframes[i] < threshold)
+                best = _keyframes[i];
+            else
+                break;
+        }
+
+        return best ?? 0;
+    }
+
+    public double? FindNextKeyframe(double seconds)
+    {
+        if (_keyframes.Count == 0) return null;
+
+        double threshold = seconds + 0.05;
+        for (int i = 0; i < _keyframes.Count; i++)
+        {
+            if (_keyframes[i] > threshold)
+                return _keyframes[i];
+        }
+
+        return _duration > 0 ? _duration : null;
     }
 
     private double ApplyKeyframeSnap(double seconds, double? maxPixelDistance = null)
@@ -438,13 +711,42 @@ public sealed class TimelineControl : FrameworkElement
 
         DrawRulerTicks(dc, w, dpi);
         DrawWaveform(dc, w, trackTop, trackHeight);
+        if (!_isRemoveMode && _segments.Count > 0)
+            DrawExcludedVeil(dc, w, trackTop, trackHeight);
         DrawKeyframes(dc, w, trackTop);
         DrawSegments(dc, w, trackTop, trackHeight, dpi);
         DrawPlayhead(dc, w, h);
 
+        if (_dragMode is DragMode.ResizeStart or DragMode.ResizeEnd or DragMode.ScrubPlayhead)
+            DrawDragTooltip(dc, w, dpi);
+
         if (_zoomLevel > 1.01)
-        {
             DrawZoomScrollbar(dc, w, h);
+    }
+
+    private void DrawExcludedVeil(DrawingContext dc, double width, double trackTop, double trackHeight)
+    {
+        var sorted = _segments.OrderBy(s => s.StartSeconds).ToList();
+        double cursor = 0;
+
+        foreach (TimelineSegment seg in sorted)
+        {
+            if (seg.StartSeconds > cursor)
+            {
+                double x1 = Math.Max(0, TimeToX(cursor));
+                double x2 = Math.Min(width, TimeToX(seg.StartSeconds));
+                if (x2 > x1)
+                    dc.DrawRectangle(ExcludedVeilBrush, null, new Rect(x1, trackTop, x2 - x1, trackHeight));
+            }
+            cursor = Math.Max(cursor, seg.EndSeconds);
+        }
+
+        if (cursor < _duration)
+        {
+            double x1 = Math.Max(0, TimeToX(cursor));
+            double x2 = Math.Min(width, TimeToX(_duration));
+            if (x2 > x1)
+                dc.DrawRectangle(ExcludedVeilBrush, null, new Rect(x1, trackTop, x2 - x1, trackHeight));
         }
     }
 
@@ -510,7 +812,9 @@ public sealed class TimelineControl : FrameworkElement
             double halfH = Math.Max(1.0, peak * maxAmp);
 
             bool insideSegment = IsInsideAnySegment(t);
-            Brush brush = insideSegment ? WaveformActiveBrush : WaveformBrush;
+            Brush brush = _isRemoveMode
+                ? (insideSegment ? WaveformRemoveBrush : WaveformActiveBrush)
+                : (insideSegment ? WaveformActiveBrush : WaveformBrush);
 
             double x = i * barWidth;
             dc.DrawRectangle(brush, null, new Rect(x, centerY - halfH, Math.Max(1.0, barWidth - 0.8), halfH * 2));
@@ -524,7 +828,6 @@ public sealed class TimelineControl : FrameworkElement
         double visible = VisibleDuration;
         double endTime = _viewportStartSeconds + visible;
 
-        // Avoid clutter when thousands of keyframes are densely packed
         double minPxSpacing = 4.0;
         double lastX = -100;
 
@@ -557,29 +860,80 @@ public sealed class TimelineControl : FrameworkElement
             var rect = new Rect(clampedX1, trackTop + 2, rectW, Math.Max(6, trackHeight - 4));
 
             bool isSelected = seg == _selectedSegment;
-            Brush fill = isSelected ? SegmentSelectedFill : SegmentFill;
-            Pen pen = isSelected ? SelectedSegmentPen : SegmentPen;
-            Brush handleBrush = isSelected ? SegmentSelectedBorder : SegmentBorder;
+            Brush fill = _isRemoveMode
+                ? (isSelected ? RemoveSegmentSelectedFill : RemoveSegmentFill)
+                : (isSelected ? SegmentSelectedFill : SegmentFill);
+            Pen pen = _isRemoveMode
+                ? (isSelected ? RemoveSegmentSelectedPen : RemoveSegmentPen)
+                : (isSelected ? SelectedSegmentPen : SegmentPen);
+            Brush handleBrush = _isRemoveMode
+                ? RemoveSegmentBorder
+                : (isSelected ? SegmentSelectedBorder : SegmentBorder);
+            Pen bracketPen = _isRemoveMode
+                ? BracketPenRemove
+                : (isSelected ? BracketPenSelected : BracketPenKeep);
 
-            dc.DrawRoundedRectangle(fill, pen, rect, 4, 4);
+            dc.DrawRoundedRectangle(fill, pen, rect, 3, 3);
 
-            // Left & Right trim handles
-            if (x1 >= -4 && x1 <= width + 4)
+            // Diagonal hatch overlay in Remove mode
+            if (_isRemoveMode && rectW > 6)
             {
-                dc.DrawRoundedRectangle(handleBrush, null, new Rect(x1 - 2.5, rect.Top + 6, 5, Math.Max(10, rect.Height - 12)), 2, 2);
+                dc.PushClip(new RectangleGeometry(rect));
+                double spacing = 12.0;
+                for (double hx = rect.Left - rect.Height; hx < rect.Right + rect.Height; hx += spacing)
+                {
+                    dc.DrawLine(RemoveHatchPen, new Point(hx, rect.Bottom), new Point(hx + rect.Height, rect.Top));
+                }
+                dc.Pop();
             }
 
-            if (x2 >= -4 && x2 <= width + 4)
+            // Bandicut-style thick left & right bracket handles
+            if (x1 >= -6 && x1 <= width + 6)
             {
-                dc.DrawRoundedRectangle(handleBrush, null, new Rect(x2 - 2.5, rect.Top + 6, 5, Math.Max(10, rect.Height - 12)), 2, 2);
+                double handleW = isSelected ? 7 : 5;
+                var leftHandle = new Rect(x1 - handleW * 0.5, rect.Top, handleW, rect.Height);
+                dc.DrawRoundedRectangle(handleBrush, null, leftHandle, 2, 2);
+
+                // Top & bottom inward bracket ticks '['
+                double tickLen = Math.Min(10, Math.Max(4, rectW * 0.25));
+                dc.DrawLine(bracketPen, new Point(x1, rect.Top + 1), new Point(x1 + tickLen, rect.Top + 1));
+                dc.DrawLine(bracketPen, new Point(x1, rect.Bottom - 1), new Point(x1 + tickLen, rect.Bottom - 1));
+
+                // Center grip bars
+                if (rect.Height >= 28 && isSelected)
+                {
+                    double cy = rect.Top + rect.Height * 0.5;
+                    dc.DrawLine(HandleGripPen, new Point(x1 - 1, cy - 6), new Point(x1 - 1, cy + 6));
+                    dc.DrawLine(HandleGripPen, new Point(x1 + 1, cy - 6), new Point(x1 + 1, cy + 6));
+                }
             }
 
-            // Segment pill tag (#1 • 00:12.4)
-            if (rectW >= 36)
+            if (x2 >= -6 && x2 <= width + 6)
             {
-                string tagText = rectW >= 98
-                    ? $"#{i + 1} • {FormatShortDuration(seg.DurationSeconds)}"
-                    : $"#{i + 1}";
+                double handleW = isSelected ? 7 : 5;
+                var rightHandle = new Rect(x2 - handleW * 0.5, rect.Top, handleW, rect.Height);
+                dc.DrawRoundedRectangle(handleBrush, null, rightHandle, 2, 2);
+
+                // Top & bottom inward bracket ticks ']'
+                double tickLen = Math.Min(10, Math.Max(4, rectW * 0.25));
+                dc.DrawLine(bracketPen, new Point(x2 - tickLen, rect.Top + 1), new Point(x2, rect.Top + 1));
+                dc.DrawLine(bracketPen, new Point(x2 - tickLen, rect.Bottom - 1), new Point(x2, rect.Bottom - 1));
+
+                if (rect.Height >= 28 && isSelected)
+                {
+                    double cy = rect.Top + rect.Height * 0.5;
+                    dc.DrawLine(HandleGripPen, new Point(x2 - 1, cy - 6), new Point(x2 - 1, cy + 6));
+                    dc.DrawLine(HandleGripPen, new Point(x2 + 1, cy - 6), new Point(x2 + 1, cy + 6));
+                }
+            }
+
+            // Segment pill tag (#1 • 00:12.4 or ✕ #1 • 00:05.2)
+            if (rectW >= 40)
+            {
+                string prefix = _isRemoveMode ? $"✕ #{i + 1}" : $"#{i + 1}";
+                string tagText = rectW >= 106
+                    ? $"{prefix} • {FormatShortDuration(seg.DurationSeconds)}"
+                    : prefix;
 
                 var ft = new FormattedText(
                     tagText,
@@ -592,14 +946,53 @@ public sealed class TimelineControl : FrameworkElement
 
                 double pillW = ft.Width + 10;
                 double pillH = ft.Height + 4;
-                if (pillW <= rectW - 8)
+                if (pillW <= rectW - 10)
                 {
-                    var pillRect = new Rect(clampedX1 + 6, rect.Top + 6, pillW, pillH);
+                    var pillRect = new Rect(clampedX1 + 8, rect.Top + 6, pillW, pillH);
                     dc.DrawRoundedRectangle(SegmentTagBg, null, pillRect, 3, 3);
                     dc.DrawText(ft, new Point(pillRect.Left + 5, pillRect.Top + 2));
                 }
             }
         }
+    }
+
+    private void DrawDragTooltip(DrawingContext dc, double width, double dpi)
+    {
+        double anchorTime = _currentPosition;
+        string text;
+        Pen borderPen = TooltipNeutralBorderPen;
+
+        if (_dragMode is DragMode.ResizeStart or DragMode.ResizeEnd && _dragSegment is not null)
+        {
+            string label = _dragMode == DragMode.ResizeStart ? "BAŞ" : "BİT";
+            anchorTime = _dragMode == DragMode.ResizeStart ? _dragSegment.StartSeconds : _dragSegment.EndSeconds;
+            text = $"{label} {FormatTooltipTime(anchorTime)}  •  Süre {FormatShortDuration(_dragSegment.DurationSeconds)}";
+            borderPen = _isRemoveMode ? RemoveSegmentPen : TooltipBorderPen;
+        }
+        else
+        {
+            text = FormatTooltipTime(anchorTime);
+        }
+
+        var ft = new FormattedText(
+            text,
+            CultureInfo.InvariantCulture,
+            FlowDirection.LeftToRight,
+            MonoBoldTypeface,
+            10,
+            TooltipTextBrush,
+            dpi);
+
+        double padX = 7;
+        double padY = 3;
+        double pillW = ft.Width + padX * 2;
+        double pillH = ft.Height + padY * 2;
+        double anchorX = TimeToX(anchorTime);
+        double left = Math.Clamp(anchorX - pillW * 0.5, 4, Math.Max(4, width - pillW - 4));
+        var rect = new Rect(left, 2, pillW, pillH);
+
+        dc.DrawRoundedRectangle(TooltipBgBrush, borderPen, rect, 4, 4);
+        dc.DrawText(ft, new Point(rect.Left + padX, rect.Top + padY));
     }
 
     private void DrawPlayhead(DrawingContext dc, double width, double height)
@@ -649,6 +1042,7 @@ public sealed class TimelineControl : FrameworkElement
         }
         else
         {
+            // Supports both bare mouse wheel and Ctrl+wheel zoom
             double factor = e.Delta > 0 ? 1.25 : 0.8;
             SetZoom(_zoomLevel * factor, pos.X);
         }
@@ -675,7 +1069,6 @@ public sealed class TimelineControl : FrameworkElement
 
         if (e.ChangedButton != MouseButton.Left) return;
 
-        // Clicking on ruler always scrubs playhead
         if (pos.Y <= RulerHeight)
         {
             StartScrub(pos.X);
@@ -683,7 +1076,6 @@ public sealed class TimelineControl : FrameworkElement
             return;
         }
 
-        // Check segment handles first (selected segment prioritized)
         if (TryHitTestHandle(pos.X, out TimelineSegment? handleSeg, out DragMode handleMode))
         {
             _dragMode = handleMode;
@@ -694,7 +1086,6 @@ public sealed class TimelineControl : FrameworkElement
             return;
         }
 
-        // Check if user clicked inside a segment body to select it + scrub
         TimelineSegment? clickedSeg = HitTestSegmentBody(pos.X);
         if (clickedSeg is not null)
         {
@@ -783,7 +1174,6 @@ public sealed class TimelineControl : FrameworkElement
 
     private bool TryHitTestHandle(double x, out TimelineSegment? segment, out DragMode mode)
     {
-        // Check selected segment first so overlapping handles favor active selection
         IEnumerable<TimelineSegment> ordered = _selectedSegment is not null
             ? new[] { _selectedSegment }.Concat(_segments.Where(s => s != _selectedSegment))
             : _segments;
@@ -851,6 +1241,14 @@ public sealed class TimelineControl : FrameworkElement
         if (ts.TotalHours >= 1)
             return $"{(int)ts.TotalHours:00}:{ts.Minutes:00}:{ts.Seconds:00}";
         return $"{ts.Minutes:00}:{ts.Seconds:00}";
+    }
+
+    private static string FormatTooltipTime(double seconds)
+    {
+        TimeSpan ts = TimeSpan.FromSeconds(Math.Max(0, seconds));
+        if (ts.TotalHours >= 1)
+            return $"{(int)ts.TotalHours:00}:{ts.Minutes:00}:{ts.Seconds:00}.{ts.Milliseconds:000}";
+        return $"{ts.Minutes:00}:{ts.Seconds:00}.{ts.Milliseconds:000}";
     }
 
     private static string FormatShortDuration(double seconds)

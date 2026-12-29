@@ -338,7 +338,16 @@ public sealed class MpvHost : HwndHost
     public void SeekRelative(double deltaSeconds)
     {
         if (!IsMpvInitialized || !IsMediaLoaded) return;
-        SendCommand("seek", deltaSeconds.ToString("0.###", CultureInfo.InvariantCulture), "relative");
+        if (Duration > 0)
+        {
+            double target = Math.Clamp(GetPosition() + deltaSeconds, 0, Duration);
+            SeekAbsolute(target);
+            PollPositionOnce(forceEmit: true);
+            return;
+        }
+
+        SendCommand("seek", deltaSeconds.ToString("0.######", CultureInfo.InvariantCulture), "relative+exact");
+        PollPositionOnce(forceEmit: true);
     }
 
     public double GetPosition() => GetDoubleProperty("time-pos", 0.0);

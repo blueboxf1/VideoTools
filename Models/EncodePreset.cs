@@ -907,7 +907,7 @@ public sealed class EncodePreset
         bool hasTrim = trimSegment is not null && trimSegment.DurationSeconds > 0.05;
         if (hasTrim)
         {
-            string startStr = trimSegment!.StartSeconds.ToString("0.###", CultureInfo.InvariantCulture);
+            string startStr = LosslessCutService.FormatFfmpegTime(trimSegment!.StartSeconds);
             sb.Append($"-ss {startStr} ");
         }
 
@@ -951,13 +951,13 @@ public sealed class EncodePreset
 
         if (hasTrim)
         {
-            string durStr = trimSegment!.DurationSeconds.ToString("0.###", CultureInfo.InvariantCulture);
+            string durStr = LosslessCutService.FormatFfmpegTime(trimSegment!.DurationSeconds);
             sb.Append($"-t {durStr} ");
             durationSeconds = trimSegment.DurationSeconds;
         }
         else if (hasAnyExternalAudio && durationSeconds > 0.1)
         {
-            string durStr = durationSeconds.ToString("0.###", CultureInfo.InvariantCulture);
+            string durStr = LosslessCutService.FormatFfmpegTime(durationSeconds);
             sb.Append($"-t {durStr} ");
         }
 

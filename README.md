@@ -11,8 +11,11 @@
 
 ### Önizleme ve Zaman Çizelgesi
 - **Gömülü Donanım Hızlandırmalı Önizleme:** Doğrudan `libmpv-2.dll` (`D3D11VA`, `hwdec=auto-safe`) üzerinden akıcı oynatma, duraklatma, dosyayı kapatmadan başa saran durdurma (`Stop`), kare ileri/geri gezinme ve sürükle-bırak ile dosya açma.
-- **Pro Zaman Çizelgesi (Timeline):** Yakınlaştırma (zoom), ses dalga formu görünümü, keyframe çentikleri, `In` / `Out` noktaları ve çoklu segment seçimi.
-- **Kayıpsız Kesim (Lossless Cut):** Yeniden kodlama yapmadan (`-c copy`) tek veya çoklu segment kesme ve seçilen segmentleri tek dosyada birleştirme.
+- **Pro Zaman Çizelgesi (Timeline):** Yakınlaştırma (zoom), ses dalga formu görünümü, keyframe çentikleri, başlangıç/bitiş düzenlenebilir zaman kutuları, sürükleme anında canlı zaman etiketi, `Seçili Alanı Koru` / `Seçili Alanı Çıkar` (reklam/boşluk silme) modları ve satır içi oynat/böl/sil aksiyonları.
+- **3 Modlu Hassas Video Kesimi:**
+  - **Tam Kare (Varsayılan):** GPU/CPU hızlandırmalı kare hassasiyetinde kesim (2–3 sn başlangıç fazlalığı bırakmaz).
+  - **Akıllı Hızlı (Bandicut modu):** Yalnızca ilk GOP yeniden kodlanır, kalanı kayıpsız kopyalanır; geçiş noktası doğrulanır ve uyumsuzlukta otomatik Tam Kare moduna geçer.
+  - **Kayıpsız Kopya (`-c copy`):** Keyframe hizalı en hızlı stream copy kesim; keyframe dışı başlangıçlarda canlı uyarı gösterir.
 
 ### Dönüştürme ve Donanım Hızlandırma
 - **Otomatik GPU Algılama:** Sistemdeki `NVIDIA NVENC`, `AMD AMF` ve `Intel QSV` kodlayıcılarını gerçek 1 karelik test ile otomatik algılar; destek yoksa CPU kodlayıcılarına geçer.
@@ -36,6 +39,19 @@
 
 | Kısayol | İşlev |
 | --- | --- |
+| `Space` / `Ctrl + Space` | Oynat-Duraklat / Durdur ve başa sar |
+| `←` / `→` | 1 kare geri / ileri |
+| `Ctrl + ←` / `Ctrl + →` | Önceki / sonraki keyframe |
+| `Shift + ←` / `Shift + →` | 1 saniye geri / ileri |
+| `Alt + ←` / `Alt + →` | 5 saniye geri / ileri |
+| `S` veya `I` | Segment başlangıcını ayarla |
+| `E` veya `O` | Segment bitişini ayarla |
+| `B` veya `Ctrl + B` | Segmenti mevcut konumda böl / yeni segment ekle |
+| `Ctrl + N` | Mevcut konumda yeni segment ekle |
+| `Ctrl + P` | Yalnızca seçili segmenti önizle |
+| `↑` / `↓` | Önceki / sonraki segmenti seç |
+| `Delete` | Seçili segmenti sil |
+| `M` | Sesi kapat / aç |
 | `Alt + A` | Mevcut başlığı kuyruğa ekle |
 | `Ctrl + Alt + A` | Tüm başlıkları kuyruğa ekle |
 | `Ctrl + Shift + A` | Seçilen başlıkları kuyruğa ekle |

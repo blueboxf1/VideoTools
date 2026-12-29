@@ -444,7 +444,7 @@
                     <RowDefinition Height="*" MinHeight="220" />
                     <RowDefinition Height="52" />
                     <RowDefinition Height="5" />
-                    <RowDefinition Height="175" MinHeight="120" MaxHeight="360" />
+                    <RowDefinition Height="205" MinHeight="155" MaxHeight="380" />
                 </Grid.RowDefinitions>
 
                 <!-- Preview Viewport (#000000) -->
@@ -522,7 +522,7 @@
                         Background="{StaticResource StudioSurfaceBrush}"
                         BorderBrush="{StaticResource StudioBorderBrush}"
                         BorderThickness="0,1,0,0"
-                        Padding="12,0">
+                        Padding="10,0">
                     <Grid VerticalAlignment="Center">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
@@ -532,41 +532,67 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
 
-                        <!-- Transport Controls -->
+                        <!-- Transport Controls (Bandicut Keyframe + Frame Step + Play/Stop) -->
                         <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button x:Name="PrevKeyframeButton"
+                                    Style="{StaticResource StudioTransportButtonStyle}"
+                                    Width="28"
+                                    Height="32"
+                                    Click="PrevKeyframe_Click"
+                                    IsEnabled="False"
+                                    ToolTip="Önceki Keyframe (Ctrl+Sol Ok)">
+                                <ui:SymbolIcon Symbol="Previous24" FontSize="14" Foreground="{StaticResource StudioLosslessBrush}" />
+                            </Button>
+
                             <Button x:Name="StepBackButton"
                                     Style="{StaticResource StudioTransportButtonStyle}"
+                                    Width="28"
+                                    Height="32"
                                     Click="StepBack_Click"
                                     IsEnabled="False"
                                     ToolTip="1 Kare Geri (Sol Ok)">
-                                <ui:SymbolIcon Symbol="Previous24" FontSize="16" />
+                                <ui:SymbolIcon Symbol="ChevronLeft24" FontSize="15" />
                             </Button>
 
                             <Button x:Name="PlayPauseButton"
                                     Style="{StaticResource StudioTransportButtonStyle}"
-                                    Width="38"
-                                    Height="34"
+                                    Width="34"
+                                    Height="32"
                                     Margin="2,0"
                                     Click="PlayPause_Click"
                                     IsEnabled="False"
                                     ToolTip="Oynat / Duraklat (Space)">
-                                <ui:SymbolIcon x:Name="PlayPauseIcon" Symbol="Play24" FontSize="18" />
+                                <ui:SymbolIcon x:Name="PlayPauseIcon" Symbol="Play24" FontSize="17" />
                             </Button>
 
                             <Button x:Name="StepForwardButton"
                                     Style="{StaticResource StudioTransportButtonStyle}"
+                                    Width="28"
+                                    Height="32"
                                     Click="StepForward_Click"
                                     IsEnabled="False"
                                     ToolTip="1 Kare İleri (Sağ Ok)">
-                                <ui:SymbolIcon Symbol="Next24" FontSize="16" />
+                                <ui:SymbolIcon Symbol="ChevronRight24" FontSize="15" />
+                            </Button>
+
+                            <Button x:Name="NextKeyframeButton"
+                                    Style="{StaticResource StudioTransportButtonStyle}"
+                                    Width="28"
+                                    Height="32"
+                                    Click="NextKeyframe_Click"
+                                    IsEnabled="False"
+                                    ToolTip="Sonraki Keyframe (Ctrl+Sağ Ok)">
+                                <ui:SymbolIcon Symbol="Next24" FontSize="14" Foreground="{StaticResource StudioLosslessBrush}" />
                             </Button>
 
                             <Button x:Name="StopButton"
                                     Style="{StaticResource StudioTransportButtonStyle}"
+                                    Width="28"
+                                    Height="32"
                                     Click="Stop_Click"
                                     IsEnabled="False"
-                                    ToolTip="Durdur (Başa Sar)">
-                                <ui:SymbolIcon Symbol="Stop24" FontSize="15" />
+                                    ToolTip="Durdur / Başa Sar (Ctrl+Space)">
+                                <ui:SymbolIcon Symbol="Stop24" FontSize="14" />
                             </Button>
                         </StackPanel>
 
@@ -574,16 +600,19 @@
                         <StackPanel Grid.Column="1"
                                     Orientation="Horizontal"
                                     VerticalAlignment="Center"
-                                    Margin="12,0,14,0">
+                                    Margin="8,0,10,0">
                             <TextBlock x:Name="CurrentTimeText"
                                        Style="{StaticResource StudioMonoTextStyle}"
+                                       FontSize="11"
                                        Text="00:00:00.000"
                                        FontWeight="SemiBold" />
                             <TextBlock Style="{StaticResource StudioMonoTextStyle}"
+                                       FontSize="11"
                                        Text=" / "
                                        Foreground="{StaticResource StudioTextMutedBrush}" />
                             <TextBlock x:Name="TotalDurationText"
                                        Style="{StaticResource StudioMonoTextStyle}"
+                                       FontSize="11"
                                        Text="00:00:00.000"
                                        Foreground="{StaticResource StudioTextSecondaryBrush}" />
                         </StackPanel>
@@ -601,40 +630,28 @@
                                 PreviewMouseLeftButtonUp="SeekSlider_PreviewMouseLeftButtonUp"
                                 ValueChanged="SeekSlider_ValueChanged" />
 
-                        <!-- Quick In / Out Markers -->
+                        <!-- Playback Speed & Quick Crop -->
                         <StackPanel Grid.Column="3"
                                     Orientation="Horizontal"
                                     VerticalAlignment="Center"
-                                    Margin="14,0,10,0">
-                            <Button x:Name="MarkInButton"
-                                    Style="{StaticResource StudioSecondaryButtonStyle}"
-                                    Padding="8,4"
-                                    Margin="0,0,6,0"
-                                    IsEnabled="False"
-                                    Click="MarkIn_Click"
-                                    ToolTip="Başlangıç Noktası İşaretle (I)">
-                                <TextBlock Text="IN"
-                                           FontFamily="{StaticResource StudioMonoFont}"
-                                           FontSize="11"
-                                           FontWeight="Bold"
-                                           Foreground="{StaticResource StudioWarningBrush}" />
-                            </Button>
-                            <Button x:Name="MarkOutButton"
-                                    Style="{StaticResource StudioSecondaryButtonStyle}"
-                                    Padding="8,4"
-                                    Margin="0,0,6,0"
-                                    IsEnabled="False"
-                                    Click="MarkOut_Click"
-                                    ToolTip="Bitiş Noktası İşaretle (O)">
-                                <TextBlock Text="OUT"
-                                           FontFamily="{StaticResource StudioMonoFont}"
-                                           FontSize="11"
-                                           FontWeight="Bold"
-                                           Foreground="{StaticResource StudioWarningBrush}" />
-                            </Button>
+                                    Margin="10,0,6,0">
+                            <ComboBox x:Name="PlaybackSpeedComboBox"
+                                      Width="58"
+                                      FontSize="10.5"
+                                      Padding="5,3"
+                                      Margin="0,0,6,0"
+                                      SelectedIndex="1"
+                                      IsEnabled="False"
+                                      SelectionChanged="PlaybackSpeedComboBox_SelectionChanged"
+                                      ToolTip="Oynatma hızı">
+                                <ComboBoxItem Content="0.5x" Tag="0.5" />
+                                <ComboBoxItem Content="1.0x" Tag="1.0" />
+                                <ComboBoxItem Content="1.5x" Tag="1.5" />
+                                <ComboBoxItem Content="2.0x" Tag="2.0" />
+                            </ComboBox>
                             <Button x:Name="QuickCropButton"
                                     Style="{StaticResource StudioSecondaryButtonStyle}"
-                                    Padding="8,4"
+                                    Padding="7,4"
                                     IsEnabled="False"
                                     Click="OpenCropOverlay_Click"
                                     ToolTip="Görsel Kırpma Penceresini Aç (Crop Overlay)">
@@ -644,7 +661,7 @@
                                                    Foreground="{StaticResource StudioAccentBrush}"
                                                    Margin="0,0,4,0" />
                                     <TextBlock Text="Kırp"
-                                               FontSize="11"
+                                               FontSize="10.5"
                                                FontWeight="SemiBold"
                                                VerticalAlignment="Center" />
                                 </StackPanel>
@@ -655,12 +672,14 @@
                         <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center">
                             <Button x:Name="MuteButton"
                                     Style="{StaticResource StudioTransportButtonStyle}"
+                                    Width="28"
+                                    Height="32"
                                     Click="Mute_Click"
-                                    ToolTip="Sesi Kapat / Aç">
-                                <ui:SymbolIcon x:Name="VolumeIcon" Symbol="Speaker224" FontSize="16" />
+                                    ToolTip="Sesi Kapat / Aç (M)">
+                                <ui:SymbolIcon x:Name="VolumeIcon" Symbol="Speaker224" FontSize="15" />
                             </Button>
                             <Slider x:Name="VolumeSlider"
-                                    Width="72"
+                                    Width="58"
                                     Minimum="0"
                                     Maximum="100"
                                     Value="100"
@@ -676,86 +695,211 @@
                               Style="{StaticResource StudioHorizontalSplitterStyle}"
                               ResizeDirection="Rows" />
 
-                <!-- Pro Timeline Dock Area -->
+                <!-- Pro Timeline Dock Area (Bandicut-style Precision Cut Bar + Utility Strip + Timeline) -->
                 <Border Grid.Row="3"
                         Background="{StaticResource StudioSurfaceBrush}"
-                        Padding="12,8,12,10">
+                        Padding="12,7,12,9">
                     <Grid>
                         <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
 
-                        <!-- Timeline Toolbar -->
-                        <Grid Grid.Row="0" Margin="0,0,0,8">
+                        <!-- Row 0: Bandicut Precision Cut Bar -->
+                        <Grid Grid.Row="0" Margin="0,0,0,6">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
 
+                            <!-- Left: [ Baş. | Editable Start | — | Editable End | Bit. ] | Duration Badge -->
                             <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                                <TextBlock Text="ZAMAN ÇİZELGESİ"
-                                           FontSize="10.5"
-                                           FontWeight="SemiBold"
-                                           Foreground="{StaticResource StudioTextSecondaryBrush}"
-                                           VerticalAlignment="Center" />
-
-                                <Border Background="{StaticResource StudioWarningBgBrush}"
-                                        CornerRadius="4"
-                                        Padding="7,2"
-                                        Margin="10,0,8,0">
-                                    <TextBlock x:Name="SelectionRangeText"
-                                               Text="IN: --:--:--.---  |  OUT: --:--:--.---"
+                                <Button x:Name="MarkInButton"
+                                        Style="{StaticResource StudioSecondaryButtonStyle}"
+                                        Padding="7,3"
+                                        Margin="0,0,5,0"
+                                        IsEnabled="False"
+                                        Click="MarkIn_Click"
+                                        ToolTip="Mevcut konumu başlangıç yap (S veya I)">
+                                    <TextBlock Text="[ Baş."
                                                FontFamily="{StaticResource StudioMonoFont}"
                                                FontSize="10.5"
+                                               FontWeight="Bold"
+                                               Foreground="{StaticResource StudioWarningBrush}" />
+                                </Button>
+
+                                <TextBox x:Name="SegmentStartTextBox"
+                                         Width="84"
+                                         FontFamily="{StaticResource StudioMonoFont}"
+                                         FontSize="11"
+                                         Padding="5,3"
+                                         Text="00:00:00.000"
+                                         TextAlignment="Center"
+                                         IsEnabled="False"
+                                         LostFocus="SegmentTimeBox_LostFocus"
+                                         KeyDown="SegmentTimeBox_KeyDown"
+                                         ToolTip="Başlangıç zamanı (örn: 00:01:12.500, 1:12.5, 72.5)" />
+
+                                <TextBlock Text="—"
+                                           Foreground="{StaticResource StudioTextMutedBrush}"
+                                           VerticalAlignment="Center"
+                                           Margin="5,0" />
+
+                                <TextBox x:Name="SegmentEndTextBox"
+                                         Width="84"
+                                         FontFamily="{StaticResource StudioMonoFont}"
+                                         FontSize="11"
+                                         Padding="5,3"
+                                         Text="00:00:00.000"
+                                         TextAlignment="Center"
+                                         IsEnabled="False"
+                                         LostFocus="SegmentTimeBox_LostFocus"
+                                         KeyDown="SegmentTimeBox_KeyDown"
+                                         ToolTip="Bitiş zamanı (örn: 00:02:30.000, 2:30, 150)" />
+
+                                <Button x:Name="MarkOutButton"
+                                        Style="{StaticResource StudioSecondaryButtonStyle}"
+                                        Padding="7,3"
+                                        Margin="5,0,7,0"
+                                        IsEnabled="False"
+                                        Click="MarkOut_Click"
+                                        ToolTip="Mevcut konumu bitiş yap (E veya O)">
+                                    <TextBlock Text="Bit. ]"
+                                               FontFamily="{StaticResource StudioMonoFont}"
+                                               FontSize="10.5"
+                                               FontWeight="Bold"
+                                               Foreground="{StaticResource StudioWarningBrush}" />
+                                </Button>
+
+                                <Border x:Name="SelectionDurationBadge"
+                                        Background="{StaticResource StudioWarningBgBrush}"
+                                        BorderBrush="#44F59E0B"
+                                        BorderThickness="1"
+                                        CornerRadius="4"
+                                        Padding="6,3"
+                                        VerticalAlignment="Center">
+                                    <TextBlock x:Name="SelectionDurationText"
+                                               Text="00:00.0"
+                                               FontFamily="{StaticResource StudioMonoFont}"
+                                               FontSize="10.5"
+                                               FontWeight="SemiBold"
                                                Foreground="{StaticResource StudioWarningBrush}" />
                                 </Border>
+                            </StackPanel>
 
-                                <Button x:Name="AddSegmentButton"
+                            <!-- Right: Segment Preview | Split | Add | Delete -->
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button x:Name="PreviewSegmentButton"
                                         Style="{StaticResource StudioSecondaryButtonStyle}"
                                         Padding="8,3"
                                         Margin="0,0,5,0"
                                         IsEnabled="False"
+                                        Click="PreviewSegment_Click"
+                                        ToolTip="Yalnızca seçili segmenti oynat (Ctrl+P)">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <ui:SymbolIcon x:Name="PreviewSegmentIcon"
+                                                       Symbol="Play24"
+                                                       FontSize="12"
+                                                       Foreground="{StaticResource StudioAccentBrush}"
+                                                       Margin="0,0,4,0" />
+                                        <TextBlock x:Name="PreviewSegmentButtonText"
+                                                   Text="Önizle"
+                                                   FontSize="10.5"
+                                                   FontWeight="SemiBold" />
+                                    </StackPanel>
+                                </Button>
+
+                                <Button x:Name="SplitSegmentButton"
+                                        Style="{StaticResource StudioSecondaryButtonStyle}"
+                                        Padding="8,3"
+                                        Margin="0,0,5,0"
+                                        IsEnabled="False"
+                                        Click="SplitSegment_Click"
+                                        ToolTip="Mevcut konumda segmenti böl / ekle (B veya Ctrl+B)">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <ui:SymbolIcon Symbol="Cut24"
+                                                       FontSize="12"
+                                                       Foreground="{StaticResource StudioLosslessBrush}"
+                                                       Margin="0,0,4,0" />
+                                        <TextBlock Text="Böl"
+                                                   FontSize="10.5"
+                                                   FontWeight="SemiBold" />
+                                    </StackPanel>
+                                </Button>
+
+                                <Button x:Name="AddSegmentButton"
+                                        Style="{StaticResource StudioSecondaryButtonStyle}"
+                                        Padding="6,3"
+                                        Margin="0,0,4,0"
+                                        IsEnabled="False"
                                         Click="AddSegment_Click"
-                                        ToolTip="Mevcut konumda yeni kesim segmenti ekle">
-                                    <TextBlock Text="+ Segment" FontSize="11" />
+                                        ToolTip="Yeni kesim segmenti ekle (Ctrl+N)">
+                                    <ui:SymbolIcon Symbol="Add24" FontSize="13" />
                                 </Button>
 
                                 <Button x:Name="DeleteSegmentButton"
                                         Style="{StaticResource StudioSecondaryButtonStyle}"
-                                        Padding="8,3"
+                                        Padding="6,3"
                                         IsEnabled="False"
                                         Click="DeleteSegment_Click"
                                         ToolTip="Seçili segmenti sil (Delete)">
-                                    <TextBlock Text="Sil" FontSize="11" Foreground="{StaticResource StudioTextSecondaryBrush}" />
+                                    <ui:SymbolIcon Symbol="Delete24" FontSize="13" Foreground="{StaticResource StudioTextSecondaryBrush}" />
                                 </Button>
                             </StackPanel>
+                        </Grid>
 
-                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                        <!-- Row 1: Timeline Utility Strip -->
+                        <Grid Grid.Row="1" Margin="0,0,0,5">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <TextBlock x:Name="TimelineHintText"
+                                       Grid.Column="0"
+                                       Text="Parlak alanlar korunur • Tutamaçları sürükleyin veya S / E tuşlarını kullanın • Tekerlek ile yakınlaştırın"
+                                       FontSize="10"
+                                       Foreground="{StaticResource StudioTextMutedBrush}"
+                                       TextTrimming="CharacterEllipsis"
+                                       VerticalAlignment="Center"
+                                       Margin="2,0,10,0" />
+
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                                 <CheckBox x:Name="SnapKeyframeCheckBox"
                                           Content="Keyframe Yapış"
-                                          IsChecked="True"
-                                          FontSize="11"
+                                          IsChecked="False"
+                                          FontSize="10.5"
                                           Foreground="{StaticResource StudioLosslessBrush}"
-                                          Margin="0,0,12,0"
+                                          Margin="0,0,10,0"
                                           VerticalAlignment="Center"
                                           Checked="SnapKeyframe_Changed"
                                           Unchecked="SnapKeyframe_Changed"
-                                          ToolTip="Kayıpsız kesim için en yakın keyframe noktasına hizala" />
+                                          ToolTip="İşaretçileri en yakın keyframe noktasına hizala (yalnızca Kayıpsız Kopya modunda önerilir)" />
+
+                                <Button x:Name="ResetSelectionButton"
+                                        Style="{StaticResource StudioSecondaryButtonStyle}"
+                                        Padding="7,2"
+                                        Margin="0,0,8,0"
+                                        IsEnabled="False"
+                                        Click="ResetSelection_Click"
+                                        ToolTip="Seçimi tüm videoya sıfırla">
+                                    <TextBlock Text="Tümünü Seç" FontSize="10" />
+                                </Button>
 
                                 <Button x:Name="ZoomOutButton"
                                         Style="{StaticResource StudioSecondaryButtonStyle}"
-                                        Padding="7,2"
+                                        Padding="6,1"
                                         IsEnabled="False"
                                         Click="ZoomOut_Click"
                                         ToolTip="Uzaklaştır">
-                                    <TextBlock Text="−" FontFamily="{StaticResource StudioMonoFont}" FontSize="12" />
+                                    <TextBlock Text="−" FontFamily="{StaticResource StudioMonoFont}" FontSize="11.5" />
                                 </Button>
 
                                 <Button x:Name="ZoomResetButton"
                                         Style="{StaticResource StudioSecondaryButtonStyle}"
-                                        Padding="7,2"
+                                        Padding="6,1"
                                         Margin="3,0"
                                         IsEnabled="False"
                                         Click="ZoomReset_Click"
@@ -763,22 +907,22 @@
                                     <TextBlock x:Name="ZoomLevelText"
                                                Text="1.0x"
                                                FontFamily="{StaticResource StudioMonoFont}"
-                                               FontSize="10.5" />
+                                               FontSize="10" />
                                 </Button>
 
                                 <Button x:Name="ZoomInButton"
                                         Style="{StaticResource StudioSecondaryButtonStyle}"
-                                        Padding="7,2"
+                                        Padding="6,1"
                                         IsEnabled="False"
                                         Click="ZoomIn_Click"
                                         ToolTip="Yakınlaştır">
-                                    <TextBlock Text="+" FontFamily="{StaticResource StudioMonoFont}" FontSize="12" />
+                                    <TextBlock Text="+" FontFamily="{StaticResource StudioMonoFont}" FontSize="11.5" />
                                 </Button>
                             </StackPanel>
                         </Grid>
 
-                        <!-- Custom Drawn TimelineControl -->
-                        <Border Grid.Row="1"
+                        <!-- Row 2: Custom Drawn TimelineControl -->
+                        <Border Grid.Row="2"
                                 Background="{StaticResource StudioBgBrush}"
                                 BorderBrush="{StaticResource StudioBorderBrush}"
                                 BorderThickness="1"
@@ -1651,10 +1795,98 @@
                                 </UniformGrid>
                             </Border>
 
-                            <!-- Lossless Cut Segments Card (Active in CutSplit -> Manual Cut) -->
+                            <!-- Cut Settings & Segments Card (Active in CutSplit -> Manual Cut) -->
                             <Border x:Name="LosslessCutCard" Style="{StaticResource StudioCardStyle}" Margin="0,0,0,10">
                                 <StackPanel>
-                                    <Grid Margin="0,0,0,8">
+                                    <!-- Kesim Modu (3-way Bandicut-style pill switcher) -->
+                                    <TextBlock Text="Kesim Modu"
+                                               Style="{StaticResource StudioSubtleTextStyle}"
+                                               FontWeight="SemiBold"
+                                               Margin="0,0,0,5" />
+
+                                    <Border Background="{StaticResource StudioBgBrush}"
+                                            BorderBrush="{StaticResource StudioBorderBrush}"
+                                            BorderThickness="1"
+                                            CornerRadius="7"
+                                            Padding="3"
+                                            Margin="0,0,0,7">
+                                        <UniformGrid Columns="3">
+                                            <RadioButton x:Name="CutModeAccurateRadio"
+                                                         Style="{StaticResource StudioTabPillRadioStyle}"
+                                                         Content="Tam Kare"
+                                                         FontSize="10.5"
+                                                         Padding="4,5"
+                                                         GroupName="CutAccuracyModeGroup"
+                                                         IsChecked="True"
+                                                         Checked="CutAccuracyMode_Changed"
+                                                         ToolTip="Milisaniye/kare hassasiyetinde kesim — 2-3 sn fazlalık kalmaz (GPU hızlandırmalı)" />
+                                            <RadioButton x:Name="CutModeSmartRadio"
+                                                         Style="{StaticResource StudioTabPillRadioStyle}"
+                                                         Content="Akıllı Hızlı"
+                                                         FontSize="10.5"
+                                                         Padding="4,5"
+                                                         GroupName="CutAccuracyModeGroup"
+                                                         Checked="CutAccuracyMode_Changed"
+                                                         ToolTip="Bandicut Yüksek Hızlı modu gibi: yalnızca ilk GOP yeniden kodlanır, kalanı kayıpsız kopyalanır" />
+                                            <RadioButton x:Name="CutModeKeyframeRadio"
+                                                         Style="{StaticResource StudioTabPillRadioStyle}"
+                                                         Content="Kayıpsız"
+                                                         FontSize="10.5"
+                                                         Padding="4,5"
+                                                         GroupName="CutAccuracyModeGroup"
+                                                         Checked="CutAccuracyMode_Changed"
+                                                         ToolTip="En hızlı stream copy (-c copy); yalnızca keyframe noktalarında tam kesim yapar" />
+                                        </UniformGrid>
+                                    </Border>
+
+                                    <Border x:Name="CutModeInfoBorder"
+                                            Background="{StaticResource StudioGpuBgBrush}"
+                                            BorderBrush="{StaticResource StudioGpuBrush}"
+                                            BorderThickness="1"
+                                            CornerRadius="6"
+                                            Padding="8,6"
+                                            Margin="0,0,0,10">
+                                        <TextBlock x:Name="CutModeInfoText"
+                                                   Text="Seçtiğiniz başlangıç ve bitiş karesinden birebir kesilir; 2-3 sn fazlalık bırakmaz."
+                                                   FontSize="10.5"
+                                                   Foreground="{StaticResource StudioTextPrimaryBrush}"
+                                                   TextWrapping="Wrap" />
+                                    </Border>
+
+                                    <!-- Kesim Yönü (Keep vs Remove) -->
+                                    <TextBlock Text="Kesim Yönü"
+                                               Style="{StaticResource StudioSubtleTextStyle}"
+                                               FontWeight="SemiBold"
+                                               Margin="0,0,0,5" />
+
+                                    <Border Background="{StaticResource StudioBgBrush}"
+                                            BorderBrush="{StaticResource StudioBorderBrush}"
+                                            BorderThickness="1"
+                                            CornerRadius="7"
+                                            Padding="3"
+                                            Margin="0,0,0,10">
+                                        <UniformGrid Columns="2">
+                                            <RadioButton x:Name="CutKeepSegmentsRadio"
+                                                         Style="{StaticResource StudioTabPillRadioStyle}"
+                                                         Content="Seçili Alanı Koru"
+                                                         FontSize="10.5"
+                                                         Padding="4,5"
+                                                         GroupName="CutDirectionGroup"
+                                                         IsChecked="True"
+                                                         Checked="CutDirection_Changed"
+                                                         ToolTip="Sadece işaretlediğiniz segmentleri çıktıya dahil et" />
+                                            <RadioButton x:Name="CutRemoveSegmentsRadio"
+                                                         Style="{StaticResource StudioTabPillRadioStyle}"
+                                                         Content="Seçili Alanı Çıkar"
+                                                         FontSize="10.5"
+                                                         Padding="4,5"
+                                                         GroupName="CutDirectionGroup"
+                                                         Checked="CutDirection_Changed"
+                                                         ToolTip="İşaretlediğiniz aralıkları (reklam/boşluk vb.) videodan çıkar" />
+                                        </UniformGrid>
+                                    </Border>
+
+                                    <Grid Margin="0,0,0,6">
                                         <TextBlock Text="Kesim Segmentleri"
                                                    Style="{StaticResource StudioSectionTitleStyle}"
                                                    Margin="0" />
@@ -1667,13 +1899,19 @@
                                     </Grid>
 
                                     <ListBox x:Name="SegmentsListBox"
-                                             MaxHeight="155"
+                                             MaxHeight="175"
                                              Background="{StaticResource StudioBgBrush}"
                                              BorderBrush="{StaticResource StudioBorderBrush}"
                                              BorderThickness="1"
                                              Padding="3"
-                                             Margin="0,0,0,10"
+                                             Margin="0,0,0,8"
                                              SelectionChanged="SegmentsListBox_SelectionChanged">
+                                        <ListBox.ItemContainerStyle>
+                                            <Style TargetType="ListBoxItem">
+                                                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                                <Setter Property="Padding" Value="2,2" />
+                                            </Style>
+                                        </ListBox.ItemContainerStyle>
                                         <ListBox.ItemTemplate>
                                             <DataTemplate>
                                                 <Grid Margin="2,2">
@@ -1681,35 +1919,77 @@
                                                         <ColumnDefinition Width="26" />
                                                         <ColumnDefinition Width="*" />
                                                         <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="Auto" />
                                                     </Grid.ColumnDefinitions>
                                                     <TextBlock Grid.Column="0"
                                                                Text="{Binding IndexLabel}"
                                                                FontFamily="{StaticResource StudioMonoFont}"
-                                                               FontSize="11"
+                                                               FontSize="10.5"
                                                                FontWeight="SemiBold"
-                                                               Foreground="{StaticResource StudioWarningBrush}" />
+                                                               Foreground="{StaticResource StudioWarningBrush}"
+                                                               VerticalAlignment="Center" />
                                                     <TextBlock Grid.Column="1"
                                                                Text="{Binding RangeText}"
                                                                FontFamily="{StaticResource StudioMonoFont}"
-                                                               FontSize="10.5"
-                                                               Foreground="{StaticResource StudioTextPrimaryBrush}" />
+                                                               FontSize="10"
+                                                               Foreground="{StaticResource StudioTextPrimaryBrush}"
+                                                               VerticalAlignment="Center"
+                                                               TextTrimming="CharacterEllipsis" />
                                                     <TextBlock Grid.Column="2"
                                                                Text="{Binding DurationText}"
                                                                FontFamily="{StaticResource StudioMonoFont}"
-                                                               FontSize="10"
+                                                               FontSize="9.5"
                                                                Foreground="{StaticResource StudioTextSecondaryBrush}"
-                                                               Margin="6,0,0,0" />
+                                                               VerticalAlignment="Center"
+                                                               Margin="4,0,4,0" />
+                                                    <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
+                                                        <Button Style="{StaticResource StudioTransportButtonStyle}"
+                                                                Width="22" Height="22"
+                                                                Tag="{Binding Segment}"
+                                                                Click="PlaySegmentItem_Click"
+                                                                ToolTip="Bu segmenti oynat">
+                                                            <ui:SymbolIcon Symbol="Play24" FontSize="11" Foreground="{StaticResource StudioAccentBrush}" />
+                                                        </Button>
+                                                        <Button Style="{StaticResource StudioTransportButtonStyle}"
+                                                                Width="22" Height="22"
+                                                                Tag="{Binding Segment}"
+                                                                Click="SplitSegmentItem_Click"
+                                                                ToolTip="Segmenti ortadan veya oynatma çizgisinden böl">
+                                                            <ui:SymbolIcon Symbol="Cut24" FontSize="11" Foreground="{StaticResource StudioLosslessBrush}" />
+                                                        </Button>
+                                                        <Button Style="{StaticResource StudioTransportButtonStyle}"
+                                                                Width="22" Height="22"
+                                                                Tag="{Binding Segment}"
+                                                                Click="RemoveSegmentItem_Click"
+                                                                ToolTip="Bu segmenti sil">
+                                                            <ui:SymbolIcon Symbol="Dismiss24" FontSize="11" Foreground="{StaticResource StudioTextSecondaryBrush}" />
+                                                        </Button>
+                                                    </StackPanel>
                                                 </Grid>
                                             </DataTemplate>
                                         </ListBox.ItemTemplate>
                                     </ListBox>
+
+                                    <Border Background="{StaticResource StudioBgBrush}"
+                                            BorderBrush="{StaticResource StudioBorderBrush}"
+                                            BorderThickness="1"
+                                            CornerRadius="5"
+                                            Padding="8,5"
+                                            Margin="0,0,0,9">
+                                        <TextBlock x:Name="EffectiveCutSummaryText"
+                                                   Text="Çıktı: video yüklendiğinde hesaplanır"
+                                                   FontFamily="{StaticResource StudioMonoFont}"
+                                                   FontSize="10"
+                                                   Foreground="{StaticResource StudioTextSecondaryBrush}"
+                                                   TextWrapping="Wrap" />
+                                    </Border>
 
                                     <TextBlock Text="Çoklu Segment Çıktı Modu"
                                                Style="{StaticResource StudioSubtleTextStyle}"
                                                Margin="0,0,0,6" />
 
                                     <RadioButton x:Name="MergeSegmentsRadio"
-                                                 Content="Tek dosyada birleştir (Kayıpsız Concat)"
+                                                 Content="Tek dosyada birleştir"
                                                  GroupName="CutOutputMode"
                                                  IsChecked="True"
                                                  FontSize="11.5"
@@ -4846,6 +5126,30 @@
                 </StackPanel>
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="OpenLastOutputFolderButton"
+                            Style="{StaticResource StudioSecondaryButtonStyle}"
+                            Padding="7,2"
+                            Margin="0,0,5,0"
+                            Click="OpenLastOutputFolder_Click"
+                            Visibility="Collapsed"
+                            ToolTip="Son çıktının klasörünü aç">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <ui:SymbolIcon Symbol="FolderOpen24" FontSize="11" Margin="0,0,4,0" />
+                            <TextBlock Text="Klasörü Aç" FontSize="10" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="PlayLastOutputButton"
+                            Style="{StaticResource StudioSecondaryButtonStyle}"
+                            Padding="7,2"
+                            Margin="0,0,10,0"
+                            Click="PlayLastOutput_Click"
+                            Visibility="Collapsed"
+                            ToolTip="Son çıktıyı varsayılan oynatıcıda aç">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <ui:SymbolIcon Symbol="Play24" FontSize="11" Foreground="{StaticResource StudioLosslessBrush}" Margin="0,0,4,0" />
+                            <TextBlock Text="Oynat" FontSize="10" />
+                        </StackPanel>
+                    </Button>
                     <ProgressBar x:Name="StatusProgressBar"
                                  Width="96"
                                  Height="4"
