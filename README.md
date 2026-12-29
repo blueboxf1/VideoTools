@@ -2,7 +2,7 @@
 
 **VideoTools Studio**, Windows (x64) için geliştirilmiş; donanım hızlandırmalı, gömülü önizleme ekranlı, modern ve hepsi-bir-arada bir video düzenleme ve dönüştürme aracıdır.
 
-> **Sürüm:** `v1.1.0`  
+> **Sürüm:** `v1.2.0`  
 > **Platform:** Windows 10 / 11 (x64)
 
 ---
