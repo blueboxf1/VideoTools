@@ -1,0 +1,80 @@
+name: Build & Publish Windows Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to build & publish (e.g. v1.2.0)'
+        required: true
+        default: 'v1.2.0'
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-release:
+    runs-on: windows-latest
+    steps:
+      - name: Resolve release tag
+        id: meta
+        shell: pwsh
+        run: |
+          $tag = if ("${{ github.event_name }}" -eq "workflow_dispatch") { "${{ inputs.tag }}" } else { "${{ github.ref_name }}" }
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.meta.outputs.tag }}
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Download bin_tools from v1.1.0 release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Force -Path "bin_tools" | Out-Null
+          $tmpDir = Join-Path $env:RUNNER_TEMP "v110_tools"
+          New-Item -ItemType Directory -Force -Path $tmpDir | Out-Null
+          gh release download v1.1.0 --repo ${{ github.repository }} -p "VideoTools-Portable-win-x64.zip" -D $tmpDir --clobber
+          Expand-Archive -Path (Join-Path $tmpDir "VideoTools-Portable-win-x64.zip") -DestinationPath (Join-Path $tmpDir "extracted") -Force
+          foreach ($tool in @("ffmpeg.exe", "ffprobe.exe", "libmpv-2.dll")) {
+            $src = Get-ChildItem -Path (Join-Path $tmpDir "extracted") -Recurse -Filter $tool | Select-Object -First 1
+            if (-not $src) { throw "v1.1.0 arsivinde $tool bulunamadi." }
+            Copy-Item -Path $src.FullName -Destination (Join-Path "bin_tools" $tool) -Force
+          }
+          Get-ChildItem "bin_tools"
+
+      - name: Build Portable Windows ZIP
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          .\publish-portable.ps1 -Mode Portable -Zip
+          Get-Item "publish\VideoTools-Portable-win-x64.zip"
+
+      - name: Create or update GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $tag = "${{ steps.meta.outputs.tag }}"
+          $zip = "publish\VideoTools-Portable-win-x64.zip"
+          $PSNativeCommandUseErrorActionPreference = $false
+          gh release view $tag --repo ${{ github.repository }} *> $null
+          $exists = ($LASTEXITCODE -eq 0)
+          $PSNativeCommandUseErrorActionPreference = $true
+          if ($exists) {
+            gh release upload $tag $zip --repo ${{ github.repository }} --clobber
+          } else {
+            gh release create $tag $zip --repo ${{ github.repository }} --title "VideoTools Studio $tag" --generate-notes --latest
+          }
